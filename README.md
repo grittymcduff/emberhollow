@@ -106,6 +106,12 @@ godot -- --screenshots               # saves PNGs to the Godot user data folder
 
 Headless runs print harmless `mesh_get_surface_count` errors from the no-GPU renderer.
 
+## Web build (for pixellabarcade.com)
+
+`builds/web/` comes from the **Web** export preset (single-threaded, so no special server headers are needed). Any static host works, with one catch: the engine file (`index.wasm`, about 39 MB) and the game data (`index.pck`, about 53 MB) are both over Cloudflare Pages' 25 MiB per-file limit. Options: host the game folder on GitHub Pages (100 MB per file) under a subdomain such as `emberhollow.pixellabarcade.com`, or put the two big files in a Cloudflare R2 bucket.
+
+F2 toggles the painterly filter if a slower computer struggles.
+
 ## Exporting
 
 Project > Export, add a preset (Windows, macOS, Linux or Web). In the preset's **Resources** tab, add `*.json` to "Filters to export non-resource files", so the dialogue and letters ship with the build. A web export can go straight onto a static host such as Cloudflare Pages.
