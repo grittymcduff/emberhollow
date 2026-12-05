@@ -205,7 +205,7 @@ func _build_title() -> void:
 		"WASD / left stick: move     E: talk, spare     Q: consume\n" +
 		"J or left click: light attack     K or right click: heavy\n" +
 		"Space: dodge     L or Shift: parry (when a shade glows orange)\n" +
-		"R: Ember Art     ` or F1: debug console", 15, Color(0.85, 0.83, 0.78))
+		"R: Ember Art     F2: painterly filter     ` or F1: debug console", 15, Color(0.85, 0.83, 0.78))
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(c)

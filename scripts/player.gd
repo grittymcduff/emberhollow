@@ -86,6 +86,13 @@ func _build_visual() -> void:
 	_ward_mesh.position.y = 0.9
 	_ward_mesh.visible = false
 	add_child(_ward_mesh)
+	# Warm fill so the Keeper reads against the street, as if lit by the Hearth.
+	var fill := OmniLight3D.new()
+	fill.light_color = Color(1.0, 0.72, 0.5)
+	fill.light_energy = 0.7
+	fill.omni_range = 3.2
+	fill.position = Vector3(0, 1.8, 1.6)
+	add_child(fill)
 	ember_light = OmniLight3D.new()
 	ember_light.light_color = Color(1, 0.7, 0.35)
 	ember_light.light_energy = 0.0

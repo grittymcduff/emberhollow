@@ -1,6 +1,5 @@
 # Godot 4
+*.translation
 .godot/
 /android/
-*.translation
-export_presets.cfg
 builds/

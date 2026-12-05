@@ -15,9 +15,10 @@ const Looks := preload("res://scripts/world/looks.gd")
 
 const SPAWN_ROAD := Vector3(0, 0, 18)
 const RESPAWN_POS := Vector3(0, 0, 3.2)
-const FOX_POS := Vector3(-3, 0, -15)
+const FOX_POS := Vector3(-1.5, 0, -17)
 const WOODS_EDGE := Vector3(0, 0, -16)
-const CAMERA_OFFSET := Vector3(0, 10.5, 9.0)
+const CAMERA_OFFSET := Vector3(0, 3.3, 7.2)
+const CAMERA_LOOK := Vector3(0, 2.3, -6.0)
 const COMBAT_HINT := "J / left click: light attack (chain 3)\nK / right click: heavy (breaks poise)\nSpace: dodge     R: Ember Art\nL / Shift: parry right as a shade glows orange\nBreak a shade's poise (it glows blue), then\nE: Spare (+Light)   or   Q: Consume (+Dark, heals)"
 
 var player
@@ -39,6 +40,7 @@ var petals: CPUParticles3D
 var hearth_base := 1.0
 var lanterns: Array = []
 var lantern_mats: Array = []
+var lantern_cores: Array = []
 var interactables: Array = []
 var wave_remaining := 0
 var stage := "title"
@@ -52,7 +54,7 @@ func _ready() -> void:
 	randomize()
 	World.build(self)
 	rowan = _npc(Looks.rowan(), Vector3(1.9, 0, 1.7), "Elder Rowan", -2.4)
-	tilde = _npc(Looks.tilde(), Vector3(-6.4, 0, 7.6), "Old Tilde", 2.6)
+	tilde = _npc(Looks.tilde(), Vector3(-3.2, 0, 9.4), "Old Tilde", PI * 0.5)
 	tilde.visible = false
 	player = PlayerScript.new()
 	player.name = "Player"
@@ -60,11 +62,12 @@ func _ready() -> void:
 	player.global_position = SPAWN_ROAD
 	player.died.connect(_on_player_died)
 	camera = Camera3D.new()
-	camera.fov = 46.0
+	camera.fov = 55.0
 	add_child(camera)
 	camera.current = true
 	petals = World.petals()
 	add_child(petals)
+	_build_post()
 	fox = FoxScript.new()
 	add_child(fox)
 	hud = HudScript.new()
@@ -84,7 +87,7 @@ func _ready() -> void:
 	hud.show_title(WorldState.has_save())
 	_snap_camera()
 	var args := OS.get_cmdline_user_args()
-	for spec in [["--smoke-test", "res://tests/smoke_test.gd"], ["--screenshots", "res://tests/screenshots.gd"]]:
+	for spec in [["--smoke-test", "res://tests/smoke_test.gd"], ["--screenshots", "res://tests/screenshots.gd"], ["--quickshot", "res://tests/quickshot.gd"]]:
 		if spec[0] in args:
 			var test = load(spec[1]).new()
 			add_child(test)
@@ -92,6 +95,30 @@ func _ready() -> void:
 
 
 # --- World building ---------------------------------------------------------------
+
+## Painterly post-process between the 3D world and the HUD. F2 toggles it.
+var post: ColorRect
+
+
+func _build_post() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 1
+	add_child(layer)
+	post = ColorRect.new()
+	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	post.anchor_right = 1.0
+	post.anchor_bottom = 1.0
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://assets/shaders/painterly.gdshader")
+	post.material = sm
+	layer.add_child(post)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F2:
+		post.visible = not post.visible
+		hud.toast("Painterly filter " + ("on" if post.visible else "off"))
+
 
 func _npc(model: Node3D, pos: Vector3, npc_name: String, facing: float) -> Node3D:
 	var n := Node3D.new()
@@ -283,30 +310,23 @@ func _on_player_died() -> void:
 func _on_resonance_changed(value: int, tier_name: String) -> void:
 	hud.set_resonance(value, tier_name)
 	# The village shows who you're becoming: amber lanterns for Light, violet for Dark.
-	var c := Color(0.95, 0.85, 0.65)
+	var c := Color(1.0, 0.82, 0.6)
 	if value >= 30:
-		c = Color(1.0, 0.72, 0.35)
+		c = Color(1.0, 0.68, 0.32)
 	elif value <= -30:
-		c = Color(0.6, 0.4, 1.0)
+		c = Color(0.62, 0.38, 1.0)
 	for l in lanterns:
 		l.light_color = c
-	for m in lantern_mats:
+	for core in lantern_cores:
+		var m: StandardMaterial3D = core.material_override
 		m.albedo_color = c
 		m.emission = c
-	var flame := Color(1, 0.5, 0.15) if value > -30 else Color(0.7, 0.35, 1.0)
+	var dark := value <= -30
+	var flame := Color(0.7, 0.35, 1.0) if dark else Color(1, 0.45, 0.12)
 	hearth_mat.emission = flame
 	hearth_light.light_color = flame.lightened(0.2)
 	if hearth_fire:
-		var ramp := Gradient.new()
-		if value <= -30:
-			ramp.set_color(0, Color(0.9, 0.55, 1.0, 0.9))
-			ramp.add_point(0.45, Color(0.6, 0.15, 0.7, 0.75))
-			ramp.set_color(ramp.get_point_count() - 1, Color(0.25, 0.02, 0.15, 0.0))
-		else:
-			ramp.set_color(0, Color(1.0, 0.85, 0.45, 0.9))
-			ramp.add_point(0.45, Color(1.0, 0.45, 0.12, 0.75))
-			ramp.set_color(ramp.get_point_count() - 1, Color(0.55, 0.06, 0.05, 0.0))
-		hearth_fire.color_ramp = ramp
+		hearth_fire.color_ramp = World.fire_ramp(dark)
 
 
 # --- Per-frame --------------------------------------------------------------------
@@ -380,13 +400,13 @@ func _update_camera(delta: float) -> void:
 		return
 	var goal: Vector3 = player.global_position + CAMERA_OFFSET
 	camera.global_position = camera.global_position.lerp(goal, minf(1.0, 6.0 * delta))
-	camera.look_at(camera.global_position - CAMERA_OFFSET, Vector3.UP)
+	camera.look_at(camera.global_position - CAMERA_OFFSET + CAMERA_LOOK, Vector3.UP)
 	petals.global_position = player.global_position + Vector3(0, 5.5, -3)
 
 
 func _snap_camera() -> void:
 	camera.global_position = player.global_position + CAMERA_OFFSET
-	camera.look_at(player.global_position, Vector3.UP)
+	camera.look_at(player.global_position + CAMERA_LOOK, Vector3.UP)
 	petals.global_position = player.global_position + Vector3(0, 5.5, -3)
 
 

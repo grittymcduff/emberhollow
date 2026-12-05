@@ -194,7 +194,7 @@ func _test_prologue() -> void:
 	# Flip to Umbral through the console: Lumen option locks, Umbral opens.
 	main.console.run("res -50")
 	ok(WorldState.tier() == "Umbral", "Console sets Resonance")
-	ok(main.lanterns[0].light_color.b > main.lanterns[0].light_color.r, "Lanterns turn violet on the Dark side")
+	ok(main.lanterns[0].light_color.b > main.lanterns[0].light_color.r and main.lantern_cores.size() > 0, "Lanterns turn violet on the Dark side")
 	await frames(2)
 	await press("interact")
 	await until(func(): return main.dialogue.active, 3.0)
