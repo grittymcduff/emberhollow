@@ -10,6 +10,7 @@ const FoxScript := preload("res://scripts/fox.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const DialogueScript := preload("res://scripts/dialogue_ui.gd")
 const ConsoleScript := preload("res://scripts/debug_console.gd")
+const TouchScript := preload("res://scripts/touch_controls.gd")
 const World := preload("res://scripts/world/emberhollow_world.gd")
 const Looks := preload("res://scripts/world/looks.gd")
 
@@ -27,6 +28,7 @@ var fox
 var hud
 var dialogue
 var console
+var touch
 var rowan: Node3D
 var tilde: Node3D
 var bedroll: Node3D
@@ -77,6 +79,13 @@ func _ready() -> void:
 	console = ConsoleScript.new()
 	console.main = self
 	add_child(console)
+	touch = TouchScript.new()
+	touch.main = self
+	add_child(touch)
+	if touch.is_mobile():
+		post.visible = false  # keep phones smooth; F2-equivalent toggle not needed on touch
+		get_viewport().scaling_3d_scale = 0.8
+	hud.set_touch_mode(touch.enabled)
 	WorldState.toast.connect(hud.toast)
 	WorldState.world_event.connect(_on_world_event)
 	WorldState.resonance_changed.connect(_on_resonance_changed)
@@ -155,7 +164,14 @@ func _register_interactables() -> void:
 
 # --- Game flow ----------------------------------------------------------------------
 
+func _go_fullscreen_on_touch() -> void:
+	# Phones: use the whole screen once the player taps to start.
+	if touch.enabled and OS.has_feature("web"):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
 func start_new_game() -> void:
+	_go_fullscreen_on_touch()
 	WorldState.reset()
 	hud.hide_title()
 	hud.set_day(WorldState.day)
@@ -165,6 +181,7 @@ func start_new_game() -> void:
 
 
 func continue_game() -> void:
+	_go_fullscreen_on_touch()
 	if not WorldState.load_game():
 		start_new_game()
 		return
@@ -186,6 +203,11 @@ func _restore_act1() -> void:
 
 
 func _set_stage(s: String) -> void:
+	_set_stage_text(s)
+	_touch_hint()
+
+
+func _set_stage_text(s: String) -> void:
 	stage = s
 	WorldState.stage = s
 	hud.set_hint("")
@@ -203,6 +225,20 @@ func _set_stage(s: String) -> void:
 		"act1":
 			hud.set_objective("Day %d. Talk to Old Tilde by her garden, spar with the shade at the woods, or go home to sleep." % WorldState.day)
 			hud.set_hint("End of the prologue slice.\nTry the debug console (` or F1) to flip your Resonance and talk to Tilde again.")
+
+
+const TOUCH_HINTS := {
+	"arrive": "Drag anywhere on the left to walk. Tap Talk next to Elder Rowan.",
+	"defend": "Attack to strike (tap again to chain). Heavy breaks a shade's guard.\nParry the moment a shade glows orange. Dodge to dash.\nA staggered shade glows blue: tap Spare or Consume.",
+	"fox": "Follow the whimpering north, past the training dummies.",
+	"sleep": "Walk to the Keeper's Cottage door, west of the Hearth, and tap Sleep.",
+	"act1": "End of the prologue slice. Talk to Tilde, spar with the shade, or sleep.",
+}
+
+
+func _touch_hint() -> void:
+	if touch and touch.enabled:
+		hud.set_hint(TOUCH_HINTS.get(stage, ""))
 
 
 func _on_world_event(id: String) -> void:
@@ -342,6 +378,7 @@ func _process(delta: float) -> void:
 	player.input_locked = locked
 	if locked:
 		hud.set_prompt("")
+		touch.set_context("", false)
 		return
 	_handle_prompts()
 	if stage == "act1":
@@ -352,6 +389,7 @@ func _handle_prompts() -> void:
 	var shade = _nearest_staggered(2.8)
 	if shade:
 		hud.set_prompt("[E] Spare  (+Light)        [Q] Consume  (+Dark, heals)")
+		touch.set_context("", true)
 		if Input.is_action_just_pressed("interact"):
 			shade.finish("spare", player)
 		elif Input.is_action_just_pressed("consume"):
@@ -369,10 +407,12 @@ func _handle_prompts() -> void:
 			best_d = d
 	if best:
 		hud.set_prompt("[E] " + str(best["prompt"]))
+		touch.set_context("[E] " + str(best["prompt"]), false)
 		if Input.is_action_just_pressed("interact"):
 			best["do"].call()
 	else:
 		hud.set_prompt("")
+		touch.set_context("", false)
 
 
 func _nearest_staggered(radius: float):

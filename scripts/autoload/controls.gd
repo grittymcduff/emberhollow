@@ -36,3 +36,11 @@ func _action(action: String, keys: Array, buttons: Array = [], axes: Array = [],
 		var em := InputEventMouseButton.new()
 		em.button_index = m
 		InputMap.action_add_event(action, em)
+
+
+## On touch screens a tap is also sent as a left click; stop that from attacking.
+func remove_mouse_bindings() -> void:
+	for action in ["attack_light", "attack_heavy"]:
+		for e in InputMap.action_get_events(action):
+			if e is InputEventMouseButton:
+				InputMap.action_erase_event(action, e)

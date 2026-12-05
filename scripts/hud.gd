@@ -27,6 +27,9 @@ var _letters: PanelContainer
 var _letters_text: RichTextLabel
 var _letters_close: Button
 var _fade: ColorRect
+var _controls_label: Label
+var _rotate: ColorRect
+var _touch_mode := false
 
 
 class ResonanceMeter extends Control:
@@ -81,6 +84,17 @@ func _ready() -> void:
 	add_child(_fade)
 	UI.place(_fade, 0, 0, 1, 1)
 	_build_title()
+	_rotate = ColorRect.new()
+	_rotate.color = Color(0.06, 0.02, 0.04, 0.96)
+	add_child(_rotate)
+	UI.place(_rotate, 0, 0, 1, 1)
+	var rl := UI.label("Turn your phone sideways to play Emberhollow.", 30, UI.GOLD)
+	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rotate.add_child(rl)
+	UI.place(rl, 0.1, 0.3, 0.9, 0.7)
+	_rotate.visible = false
 
 
 func _bar(color: Color) -> ProgressBar:
@@ -201,14 +215,14 @@ func _build_title() -> void:
 	_continue_btn.custom_minimum_size = Vector2(0, 44)
 	_continue_btn.pressed.connect(func(): continue_pressed.emit())
 	v.add_child(_continue_btn)
-	var c := UI.label(
+	_controls_label = UI.label(
 		"WASD / left stick: move     E: talk, spare     Q: consume\n" +
 		"J or left click: light attack     K or right click: heavy\n" +
 		"Space: dodge     L or Shift: parry (when a shade glows orange)\n" +
 		"R: Ember Art     F2: painterly filter     ` or F1: debug console", 15, Color(0.85, 0.83, 0.78))
-	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(c)
+	_controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_controls_label)
 
 
 # --- Public API -------------------------------------------------------------------
@@ -331,6 +345,15 @@ func fade_in(time := 0.6) -> void:
 	await tw.finished
 
 
+## Touch screens: swap the keyboard help for touch help.
+func set_touch_mode(on: bool) -> void:
+	_touch_mode = on
+	if on:
+		_controls_label.text = "Left thumb: drag anywhere on the left to walk\nRight thumb: Attack, Heavy, Dodge, Parry, Art\nTalk, Spare and Consume buttons appear when you can use them\nTap a choice to pick it in conversations"
+
+
 func _process(_delta: float) -> void:
+	var size := get_viewport().get_visible_rect().size
+	_rotate.visible = _touch_mode and size.y > size.x
 	if _letters.visible and Input.is_action_just_pressed("interact"):
 		close_letters()

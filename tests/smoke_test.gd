@@ -15,6 +15,7 @@ func run(m) -> void:
 	await get_tree().process_frame
 	_test_world_state()
 	await _test_prologue()
+	await _test_touch()
 	_finish()
 
 
@@ -218,6 +219,67 @@ func _test_prologue() -> void:
 
 	# Continue from save
 	ok(WorldState.load_game() and WorldState.get_flag("wisp_form") == "ember", "Continue restores the saved run")
+
+
+func _touch(index: int, pos: Vector2, pressed: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.position = pos
+	e.pressed = pressed
+	main.touch._input(e)  # headless has no window to deliver touches, so hand them to the controls directly
+	# Hold for a few physics ticks, as a real tap (~0.1 s) would.
+	for i in 3:
+		await get_tree().physics_frame
+
+
+func _drag(index: int, pos: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = index
+	e.position = pos
+	main.touch._input(e)
+	await frames(1)
+
+
+# --- Touch controls -----------------------------------------------------------------
+
+func _test_touch() -> void:
+	print("Touch controls")
+	var t = main.touch
+	var p = main.player
+	t.enabled = false  # the first touch turns touch mode on, as on a real phone
+	main.busy = false
+	await frames(3)
+	# Joystick: thumb down on the left half, drag up = walk into the screen (-Z).
+	var size: Vector2 = t._pad.get_viewport_rect().size
+	var start_z: float = p.global_position.z
+	await _touch(0, Vector2(200, size.y - 200), true)
+	await _drag(0, Vector2(200, size.y - 300))
+	await get_tree().create_timer(0.5).timeout
+	ok(p.global_position.z < start_z - 1.0, "Joystick walks the Keeper (moved %.1f m)" % (start_z - p.global_position.z))
+	await _touch(0, Vector2(200, size.y - 300), false)
+	await frames(3)
+	ok(not Input.is_action_pressed("move_up"), "Lifting the thumb stops walking")
+	# Context button: stand by Tilde, the Talk button appears, tapping it opens dialogue.
+	p.global_position = main.tilde.global_position + Vector3(0.6, 0, 1.2)
+	await frames(4)
+	ok(t._context["use"] == "Talk", "Talk button appears next to Tilde")
+	var talk_btn: Dictionary = t._buttons.filter(func(b): return b["id"] == "use")[0]
+	var c: Vector2 = t._button_center(talk_btn)
+	await _touch(1, c, true)
+	await _touch(1, c, false)
+	ok(await until(func(): return main.dialogue.active, 2.0), "Tapping Talk opens the conversation")
+	await talk(3)
+	# Attack button presses the same action as the keyboard.
+	var atk: Dictionary = t._buttons.filter(func(b): return b["id"] == "attack")[0]
+	for e in get_tree().get_nodes_in_group("enemy"):
+		e.queue_free()  # the Act 1 training shade could interrupt the swing
+	main._training_timer = 999.0
+	await frames(15)
+	p.state = "idle"
+	await _touch(2, t._button_center(atk), true)
+	ok(p.state == "attack", "Attack button swings the sword")
+	await _touch(2, t._button_center(atk), false)
+	ok(t.enabled and not InputMap.action_get_events("attack_light").any(func(e): return e is InputEventMouseButton), "First touch enables touch mode; taps don't double as mouse-click attacks")
 
 
 func _finish() -> void:
