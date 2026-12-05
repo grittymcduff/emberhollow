@@ -164,7 +164,7 @@ func _build_card() -> void:
 
 func _build_title() -> void:
 	_title = ColorRect.new()
-	(_title as ColorRect).color = Color(0.05, 0.05, 0.09, 0.82)
+	(_title as ColorRect).color = Color(0.06, 0.02, 0.04, 0.38)
 	add_child(_title)
 	UI.place(_title, 0, 0, 1, 1)
 	var v := VBoxContainer.new()
@@ -199,8 +199,14 @@ func _build_title() -> void:
 
 # --- Public API -------------------------------------------------------------------
 
+func _set_game_ui(on: bool) -> void:
+	for c in [_hp.get_parent(), _meter.get_parent(), _objective, _hint, _prompt, _toasts]:
+		c.visible = on
+
+
 func show_title(has_save: bool) -> void:
 	_title.visible = true
+	_set_game_ui(false)
 	_continue_btn.disabled = not has_save
 	if has_save:
 		_continue_btn.grab_focus()
@@ -210,6 +216,7 @@ func show_title(has_save: bool) -> void:
 
 func hide_title() -> void:
 	_title.visible = false
+	_set_game_ui(true)
 
 
 func is_title_visible() -> bool:

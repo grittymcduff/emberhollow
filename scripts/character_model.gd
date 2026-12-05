@@ -1,0 +1,174 @@
+extends Node3D
+## An animated character assembled from the Quaternius kits: a base body,
+## outfit pieces and hair, all skinned to one 65-bone skeleton, driven by the
+## Universal Animation Library 2. Every part shares the same rig, so pieces are
+## simply moved under the base Skeleton3D.
+##
+## Use:  var m = CharacterModel.new(); m.setup({...}); add_child(m); m.play("idle")
+
+const ANIM_LIB_PATH := "res://assets/anim/UAL2_Standard.glb"
+const ARM_WORDS := ["clavicle", "upperarm", "lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb"]
+
+## Role clips -> library clips, with a playback speed. Characters override any of these.
+const DEFAULT_CLIPS := {
+	"idle": ["Idle_Shield", 1.0],
+	"walk": ["Walk", 1.25],
+	"run": ["Walk", 1.9],
+}
+
+static var _library: AnimationLibrary
+
+var skeleton: Skeleton3D
+var anim: AnimationPlayer
+var clips: Dictionary = DEFAULT_CLIPS.duplicate()
+var current := ""
+var _meshes: Array[MeshInstance3D] = []
+
+
+static func shared_library() -> AnimationLibrary:
+	if _library == null:
+		var src: Node = load(ANIM_LIB_PATH).instantiate()
+		var ap: AnimationPlayer = src.find_child("AnimationPlayer", true, false)
+		_library = ap.get_animation_library("").duplicate(true)
+		_library.add_animation("Walk", _make_walk(_library))
+		src.free()
+	return _library
+
+
+## The library's only plain walk carries a box. Keep its legs and torso,
+## and give it relaxed arms taken from the "Yes" pose.
+static func _make_walk(lib: AnimationLibrary) -> Animation:
+	var src: Animation = lib.get_animation("Walk_Carry")
+	var arms_from: Animation = lib.get_animation("Yes")
+	var out: Animation = src.duplicate(true)
+	out.loop_mode = Animation.LOOP_LINEAR
+	for i in range(out.get_track_count() - 1, -1, -1):
+		var path := str(out.track_get_path(i))
+		var bone := path.get_slice(":", 1)
+		var is_arm := false
+		for w in ARM_WORDS:
+			if bone.contains(w):
+				is_arm = true
+				break
+		if not is_arm or out.track_get_type(i) != Animation.TYPE_ROTATION_3D:
+			continue
+		var donor := arms_from.find_track(NodePath(path), Animation.TYPE_ROTATION_3D)
+		if donor == -1:
+			continue
+		var q: Quaternion = arms_from.rotation_track_interpolate(donor, 0.2)
+		for k in range(out.track_get_key_count(i) - 1, -1, -1):
+			out.track_remove_key(i, k)
+		out.rotation_track_insert_key(i, 0.0, q)
+	return out
+
+
+## spec keys: body ("male"/"female"), outfit (file name in assets/outfits),
+## hair (array of file names in assets/hair), hide (mesh names to hide),
+## materials ({mesh_name_contains: Material}), tint ({mesh_name_contains: Color}),
+## override (Material applied to every mesh), clips ({role: [clip, speed]}), scale.
+func setup(spec: Dictionary) -> void:
+	var body := "Superhero_Female_FullBody" if spec.get("body", "male") == "female" else "Superhero_Male_FullBody"
+	var base: Node3D = load("res://assets/characters/%s.gltf" % body).instantiate()
+	base.name = "Rig"
+	add_child(base)
+	skeleton = base.find_child("Skeleton3D", true, false)
+	var parts: Array = []
+	if spec.has("outfit"):
+		parts.append("res://assets/outfits/%s.gltf" % spec["outfit"])
+	for h in spec.get("hair", []):
+		parts.append("res://assets/hair/%s.gltf" % h)
+	for p in parts:
+		var inst: Node = load(p).instantiate()
+		var src_skel: Skeleton3D = inst.find_child("Skeleton3D", true, false)
+		for child in src_skel.get_children():
+			if child is MeshInstance3D:
+				src_skel.remove_child(child)
+				skeleton.add_child(child)
+				child.skeleton = NodePath("..")
+		inst.free()
+	for m in skeleton.get_children():
+		if m is MeshInstance3D:
+			_meshes.append(m)
+	var hide: Array = spec.get("hide", [])
+	for m in _meshes:
+		for h in hide:
+			if m.name.contains(h):
+				m.visible = false
+	var tints: Dictionary = spec.get("tint", {})
+	var mats: Dictionary = spec.get("materials", {})
+	for m in _meshes:
+		for key in tints:
+			if m.name.contains(key):
+				_tint_mesh(m, tints[key])
+		for key in mats:
+			if m.name.contains(key):
+				m.material_override = mats[key]
+	if spec.get("head_only", spec.has("outfit")):
+		for m in _meshes:
+			if m.name.to_lower().begins_with("superhero"):
+				_make_head_only(m, spec.get("skin", Color.WHITE))
+	if spec.has("override"):
+		for m in _meshes:
+			m.material_override = spec["override"]
+	scale = Vector3.ONE * float(spec.get("scale", 1.0))
+	anim = AnimationPlayer.new()
+	anim.name = "Anim"
+	add_child(anim)
+	anim.root_node = NodePath("../Rig")
+	anim.add_animation_library("", shared_library())
+	anim.playback_default_blend_time = 0.15
+	var extra: Dictionary = spec.get("clips", {})
+	for k in extra:
+		clips[k] = extra[k]
+
+
+func _make_head_only(m: MeshInstance3D, skin: Color) -> void:
+	var src := m.get_active_material(0) as StandardMaterial3D
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://assets/shaders/head_only.gdshader")
+	if src:
+		sm.set_shader_parameter("albedo_tex", src.albedo_texture)
+		sm.set_shader_parameter("normal_tex", src.normal_texture)
+	sm.set_shader_parameter("tint", skin)
+	m.material_override = sm
+
+
+func _tint_mesh(m: MeshInstance3D, color: Color) -> void:
+	for s in m.get_surface_override_material_count():
+		var mat := m.get_active_material(s)
+		if mat is StandardMaterial3D:
+			var copy: StandardMaterial3D = mat.duplicate()
+			copy.albedo_color = color
+			m.set_surface_override_material(s, copy)
+
+
+func meshes() -> Array[MeshInstance3D]:
+	return _meshes
+
+
+## Plays a role ("idle", "light1", ...) or a raw clip name. `duration`
+## stretches or squeezes the clip to fit gameplay timing.
+func play(role: String, duration := -1.0, blend := -1.0, from_end := false) -> void:
+	var entry: Array = clips.get(role, [role, 1.0])
+	var clip: String = entry[0]
+	if not anim.has_animation(clip):
+		return
+	var speed: float = entry[1]
+	if duration > 0.0:
+		speed = anim.get_animation(clip).length / duration
+	if current == role and anim.is_playing() and not from_end and duration < 0.0:
+		anim.speed_scale = speed
+		return
+	current = role
+	anim.speed_scale = speed
+	if from_end:
+		anim.play_backwards(clip, blend)
+	else:
+		anim.play(clip, blend)
+		if duration > 0.0 or anim.get_animation(clip).loop_mode == Animation.LOOP_NONE:
+			anim.seek(0.0, true)
+
+
+func clip_length(role: String) -> float:
+	var entry: Array = clips.get(role, [role, 1.0])
+	return anim.get_animation(entry[0]).length if anim.has_animation(entry[0]) else 0.0

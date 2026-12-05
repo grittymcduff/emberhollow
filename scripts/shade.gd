@@ -5,6 +5,7 @@ extends CharacterBody3D
 signal defeated(shade: Node, how: String)
 
 const G := preload("res://scripts/greybox.gd")
+const Looks := preload("res://scripts/world/looks.gd")
 const SPEED := 3.0
 const WINDUP := 0.65
 const STRIKE_RANGE := 2.0
@@ -24,7 +25,8 @@ var knock := Vector3.ZERO
 var last_result := ""
 
 var _visual: Node3D
-var _mat: StandardMaterial3D
+var _model: Node3D
+var _mat: ShaderMaterial
 var _shape: CollisionShape3D
 var _flash := 0.0
 var _stuck_time := 0.0
@@ -43,15 +45,11 @@ func _ready() -> void:
 	add_child(_shape)
 	_visual = Node3D.new()
 	add_child(_visual)
-	_mat = G.mat(Color(0.18, 0.12, 0.28), Color(0.35, 0.2, 0.6), 0.6)
-	var body := G.capsule(0.45, 1.4, _mat)
-	body.position.y = 0.7
-	_visual.add_child(body)
-	var eye_mat := G.mat(Color(0.9, 0.95, 1.0), Color(0.8, 0.9, 1.0), 3.0)
-	for x in [-0.15, 0.15]:
-		var eye := G.sphere(0.07, eye_mat)
-		eye.position = Vector3(x, 1.1, -0.4)
-		_visual.add_child(eye)
+	_model = Looks.shade()
+	_visual.add_child(_model)
+	_model.rotation.y = PI
+	_mat = _model.get_meta("shade_material")
+	_model.play("idle")
 	attack_cd = randf_range(0.8, 1.8)
 	_steer_side = 1.0 if randf() < 0.5 else -1.0
 	if target == null:
@@ -93,13 +91,11 @@ func _physics_process(delta: float) -> void:
 				var away := global_position - target.global_position
 				away.y = 0.0
 				velocity = away.normalized() * 2.5
-			_visual.scale = Vector3.ONE * maxf(0.01, 1.0 - t / 1.5)
 			if t >= 1.5:
 				queue_free()
 		"dying":
 			velocity = Vector3.ZERO
-			_visual.scale = Vector3.ONE * maxf(0.01, 1.0 - t / 0.6)
-			if t >= 0.6:
+			if t >= 0.75:
 				queue_free()
 	velocity.y = 0.0
 	var wanted := velocity.length()
@@ -123,6 +119,7 @@ func _chase() -> void:
 	to.y = 0.0
 	var dist := to.length()
 	_face_target()
+	_model.play("walk" if dist > 1.6 else "idle")
 	if dist > 1.6:
 		var dir := to.normalized()
 		# Simple steering: if we're pressed against something, slide around it.
@@ -163,24 +160,51 @@ func _target_ok() -> bool:
 
 
 func _update_look() -> void:
-	var glow := Color(0.35, 0.2, 0.6)
-	var energy := 0.6
-	var s := 1.0
+	var glow := Color(0.45, 0.12, 0.4)
+	var energy := 0.35
 	if state == "windup":
 		var r := clampf(t / WINDUP, 0.0, 1.0)
-		glow = Color(1.0, 0.45, 0.15)
-		energy = 0.6 + 3.0 * r
-		s = 1.0 + 0.15 * r
+		glow = Color(1.0, 0.45, 0.12)
+		energy = 0.4 + 2.6 * r
 	elif state == "staggered":
-		glow = Color(0.5, 0.8, 1.0)
-		energy = 1.5 + sin(t * 8.0)
+		glow = Color(0.45, 0.8, 1.0)
+		energy = 1.3 + 0.7 * sin(t * 8.0)
 	if _flash > 0.0:
-		glow = glow.lerp(Color.WHITE, _flash)
+		glow = glow.lerp(Color(1.0, 0.95, 0.8), _flash)
 		energy += 2.0 * _flash
-	_mat.emission = glow
-	_mat.emission_energy_multiplier = energy
-	if state in ["chase", "windup", "recover", "hurt", "staggered"]:
-		_visual.scale = Vector3.ONE * s
+	_mat.set_shader_parameter("glow_color", glow)
+	_mat.set_shader_parameter("glow_energy", energy)
+	var fade := 1.0
+	if state == "spared":
+		fade = clampf(1.0 - t / 1.5, 0.0, 1.0)
+	elif state == "dying":
+		fade = clampf(1.0 - t / 0.7, 0.0, 1.0)
+	_mat.set_shader_parameter("fade", fade)
+
+
+func _sparks() -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.emitting = true
+	p.amount = 18
+	p.lifetime = 0.45
+	p.explosiveness = 0.95
+	p.direction = Vector3.UP
+	p.spread = 70.0
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 4.5
+	p.gravity = Vector3(0, -6, 0)
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.03
+	mesh.height = 0.06
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1.0, 0.75, 0.3)
+	mesh.material = m
+	p.mesh = mesh
+	p.position = Vector3(0, 1.1, 0)
+	add_child(p)
+	get_tree().create_timer(0.8).timeout.connect(p.queue_free)
 
 
 func take_hit(damage: float, poise_damage: float, source: Node3D) -> void:
@@ -188,6 +212,7 @@ func take_hit(damage: float, poise_damage: float, source: Node3D) -> void:
 		return
 	hp -= damage
 	_flash = 1.0
+	_sparks()
 	if hp <= 0.0:
 		_die("killed")
 		return
@@ -229,6 +254,9 @@ func finish(how: String, player: Node) -> void:
 		WorldState.change_resonance(2)
 		WorldState.add_counter("shades_spared")
 		WorldState.toast.emit("Spared. The shade slips back into the woods.")
+		Sfx.play("spare")
+		if player and player.has_method("play_anim"):
+			player.play_anim("spare", 0.8)
 		_set_state("spared")
 		remove_from_group("enemy")
 		_shape.set_deferred("disabled", true)
@@ -240,6 +268,9 @@ func finish(how: String, player: Node) -> void:
 			player.heal(20.0)
 			player.ember = minf(100.0, player.ember + 10.0)
 		WorldState.toast.emit("Consumed. Its cold light becomes yours.")
+		Sfx.play("consume")
+		if player and player.has_method("play_anim"):
+			player.play_anim("consume", 0.9)
 		_die("consumed")
 
 
@@ -253,3 +284,14 @@ func _die(how: String) -> void:
 func _set_state(s: String) -> void:
 	state = s
 	t = 0.0
+	match s:
+		"windup":
+			_model.play("scratch", WINDUP + 0.6)
+		"hurt":
+			_model.play("hit", 0.3)
+		"staggered":
+			_model.play("stagger", 1.1)
+		"spared":
+			_model.play("walk")
+		"dying":
+			_model.play("lie", 0.7, 0.05, true)

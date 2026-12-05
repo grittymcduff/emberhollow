@@ -10,11 +10,14 @@ const FoxScript := preload("res://scripts/fox.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const DialogueScript := preload("res://scripts/dialogue_ui.gd")
 const ConsoleScript := preload("res://scripts/debug_console.gd")
+const World := preload("res://scripts/world/emberhollow_world.gd")
+const Looks := preload("res://scripts/world/looks.gd")
 
 const SPAWN_ROAD := Vector3(0, 0, 18)
 const RESPAWN_POS := Vector3(0, 0, 3.2)
 const FOX_POS := Vector3(-3, 0, -15)
 const WOODS_EDGE := Vector3(0, 0, -16)
+const CAMERA_OFFSET := Vector3(0, 10.5, 9.0)
 const COMBAT_HINT := "J / left click: light attack (chain 3)\nK / right click: heavy (breaks poise)\nSpace: dodge     R: Ember Art\nL / Shift: parry right as a shade glows orange\nBreak a shade's poise (it glows blue), then\nE: Spare (+Light)   or   Q: Consume (+Dark, heals)"
 
 var player
@@ -29,6 +32,10 @@ var bedroll: Node3D
 var hearth_light: OmniLight3D
 var hearth_flame: MeshInstance3D
 var hearth_mat: StandardMaterial3D
+var hearth_embers: CPUParticles3D
+var hearth_fire: CPUParticles3D
+var sun: DirectionalLight3D
+var petals: CPUParticles3D
 var hearth_base := 1.0
 var lanterns: Array = []
 var lantern_mats: Array = []
@@ -43,17 +50,21 @@ var _training_timer := 3.0
 
 func _ready() -> void:
 	randomize()
-	_build_environment()
-	_build_village()
+	World.build(self)
+	rowan = _npc(Looks.rowan(), Vector3(1.9, 0, 1.7), "Elder Rowan", -2.4)
+	tilde = _npc(Looks.tilde(), Vector3(-6.4, 0, 7.6), "Old Tilde", 2.6)
+	tilde.visible = false
 	player = PlayerScript.new()
 	player.name = "Player"
 	add_child(player)
 	player.global_position = SPAWN_ROAD
 	player.died.connect(_on_player_died)
 	camera = Camera3D.new()
-	camera.fov = 50.0
+	camera.fov = 46.0
 	add_child(camera)
 	camera.current = true
+	petals = World.petals()
+	add_child(petals)
 	fox = FoxScript.new()
 	add_child(fox)
 	hud = HudScript.new()
@@ -82,140 +93,23 @@ func _ready() -> void:
 
 # --- World building ---------------------------------------------------------------
 
-func _build_environment() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.04, 0.05, 0.1)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.35, 0.4, 0.6)
-	env.ambient_light_energy = 0.55
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	var moon := DirectionalLight3D.new()
-	moon.rotation_degrees = Vector3(-55, -35, 0)
-	moon.light_color = Color(0.65, 0.72, 1.0)
-	moon.light_energy = 0.45
-	moon.shadow_enabled = true
-	add_child(moon)
-	var ground := G.box(Vector3(90, 0.2, 90), G.mat(Color(0.2, 0.3, 0.2)))
-	ground.position.y = -0.1
-	add_child(ground)
-	var road := G.box(Vector3(3, 0.04, 22), G.mat(Color(0.42, 0.33, 0.24)))
-	road.position = Vector3(0, 0.02, 13)
-	add_child(road)
-	# A ring of trees around the clearing, and thicker woods to the north.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1917
-	for i in 40:
-		var a := TAU * float(i) / 40.0
-		var r := rng.randf_range(24.0, 30.0)
-		var pos := Vector3(cos(a) * r, 0, sin(a) * r)
-		if pos.z > 15.0 and absf(pos.x) < 3.5:
-			continue  # keep the road open
-		_tree(pos, rng.randf_range(0.8, 1.3))
-	for i in 26:
-		var pos := Vector3(rng.randf_range(-20, 20), 0, rng.randf_range(-19.5, -26))
-		if absf(pos.x - FOX_POS.x) < 3.0 and pos.z > -19.0:
-			continue
-		_tree(pos, rng.randf_range(0.8, 1.4))
-	# Invisible walls keep the player inside the clearing.
-	var wall_mat := G.mat(Color(0, 0, 0, 0))
-	for spec in [[Vector3(0, 0, -31), Vector3(64, 4, 1)], [Vector3(0, 0, 25), Vector3(64, 4, 1)],
-			[Vector3(-31, 0, 0), Vector3(1, 4, 64)], [Vector3(31, 0, 0), Vector3(1, 4, 64)]]:
-		var w := G.static_box(self, spec[0], spec[1], wall_mat)
-		w.get_child(0).visible = false
-
-
-func _tree(pos: Vector3, s: float) -> void:
-	var trunk := G.static_cylinder(self, pos, 0.25 * s, 1.4 * s, G.mat(Color(0.33, 0.24, 0.17)))
-	var crown := G.cylinder(0.0, 1.4 * s, 3.0 * s, G.mat(Color(0.13, 0.28, 0.2)))
-	crown.position.y = 2.6 * s
-	trunk.add_child(crown)
-
-
-func _build_village() -> void:
-	G.static_cylinder(self, Vector3.ZERO, 1.3, 0.5, G.mat(Color(0.45, 0.43, 0.42)))
-	hearth_mat = G.mat(Color(1, 0.6, 0.25), Color(1, 0.5, 0.15), 1.1)
-	hearth_flame = G.sphere(0.55, hearth_mat)
-	hearth_flame.position = Vector3(0, 0.95, 0)
-	add_child(hearth_flame)
-	hearth_light = OmniLight3D.new()
-	hearth_light.light_color = Color(1, 0.65, 0.3)
-	hearth_light.omni_range = 12.0
-	hearth_light.shadow_enabled = true
-	hearth_light.position = Vector3(0, 1.7, 0)
-	add_child(hearth_light)
-	for spec in [[Vector3(-9, 0, -4), 0.3], [Vector3(9, 0, -5), -0.4], [Vector3(-10, 0, 7), 0.2],
-			[Vector3(10, 0, 8), -0.2], [Vector3(-14, 0, 1), 0.5]]:
-		_house(spec[0], spec[1])
-	for p in [Vector3(-2.6, 0, 6), Vector3(2.6, 0, 6), Vector3(-2.6, 0, 12), Vector3(2.6, 0, 12),
-			Vector3(-5.5, 0, -1), Vector3(5.5, 0, -1)]:
-		_lantern(p)
-	rowan = _npc(Vector3(1.8, 0, 1.6), Color(0.55, 0.5, 0.62), "Elder Rowan")
-	tilde = _npc(Vector3(-6.5, 0, 3.0), Color(0.45, 0.58, 0.36), "Old Tilde")
-	tilde.visible = false
-	var garden := G.box(Vector3(3.0, 0.1, 2.0), G.mat(Color(0.3, 0.22, 0.15)))
-	garden.position = Vector3(-6.5, 0.05, 5.4)
-	add_child(garden)
-	for i in 6:
-		var sprout := G.box(Vector3(0.25, 0.3, 0.25), G.mat(Color(0.35, 0.65, 0.3)))
-		sprout.position = Vector3(-7.6 + (i % 3) * 1.1, 0.25, 4.9 + (i / 3) * 1.0)
-		add_child(sprout)
-	bedroll = G.box(Vector3(1.0, 0.15, 2.0), G.mat(Color(0.62, 0.3, 0.25)))
-	bedroll.position = Vector3(-2.8, 0.08, 1.4)
-	add_child(bedroll)
-
-
-func _house(pos: Vector3, rot: float) -> void:
-	var body := G.static_box(self, pos, Vector3(4, 2.4, 3.5), G.mat(Color(0.62, 0.52, 0.4)))
-	body.rotation.y = rot
-	var roof := G.prism(Vector3(4.6, 1.6, 4.0), G.mat(Color(0.45, 0.22, 0.18)))
-	roof.position.y = 3.2
-	roof.rotation.y = PI / 2.0
-	body.add_child(roof)
-	var window := G.box(Vector3(0.8, 0.7, 0.05), G.mat(Color(1, 0.8, 0.45), Color(1, 0.7, 0.35), 2.0))
-	window.position = Vector3(0.8, 1.4, 1.78)
-	body.add_child(window)
-	var door := G.box(Vector3(0.8, 1.5, 0.05), G.mat(Color(0.35, 0.22, 0.14)))
-	door.position = Vector3(-0.8, 0.75, 1.78)
-	body.add_child(door)
-
-
-func _lantern(pos: Vector3) -> void:
-	var post := G.static_box(self, pos, Vector3(0.15, 1.8, 0.15), G.mat(Color(0.25, 0.2, 0.16)))
-	var m := G.mat(Color(1, 0.75, 0.4), Color(1, 0.75, 0.4), 0.9)
-	var bulb := G.sphere(0.18, m)
-	bulb.position.y = 1.95
-	post.add_child(bulb)
-	var light := OmniLight3D.new()
-	light.omni_range = 5.0
-	light.light_energy = 0.8
-	light.position.y = 1.95
-	post.add_child(light)
-	lanterns.append(light)
-	lantern_mats.append(m)
-
-
-func _npc(pos: Vector3, color: Color, npc_name: String) -> Node3D:
+func _npc(model: Node3D, pos: Vector3, npc_name: String, facing: float) -> Node3D:
 	var n := Node3D.new()
 	add_child(n)
 	n.position = pos
-	var body := G.capsule(0.4, 1.5, G.mat(color))
-	body.position.y = 0.75
-	n.add_child(body)
-	var head := G.sphere(0.25, G.mat(Color(0.92, 0.82, 0.7)))
-	head.position.y = 1.65
-	n.add_child(head)
+	n.rotation.y = facing
+	n.add_child(model)
+	model.play("idle")
 	var label := Label3D.new()
 	label.text = npc_name
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.font_size = 40
 	label.pixel_size = 0.006
 	label.outline_size = 8
-	label.position.y = 2.25
+	label.modulate = Color(1.0, 0.86, 0.6)
+	label.position.y = 2.3
 	n.add_child(label)
+	n.set_meta("model", model)
 	return n
 
 
@@ -297,10 +191,18 @@ func _rowan_passes() -> void:
 	if dialogue.active:
 		await dialogue.finished
 	busy = true
+	# Rowan lies down by the Hearth; his ember goes out.
+	var model = rowan.get_meta("model")
+	model.play("lie", 1.6, 0.3, true)
+	var ember: Node3D = model.get_meta("ember")
 	var tw := create_tween()
-	tw.tween_property(rowan, "scale", Vector3(1, 0.05, 1), 1.4)
-	tw.parallel().tween_property(self, "hearth_base", 0.25, 1.4)
+	tw.tween_property(self, "hearth_base", 0.25, 1.6)
+	tw.parallel().tween_property(ember, "scale", Vector3.ONE * 0.01, 1.6)
 	await tw.finished
+	await get_tree().create_timer(0.8).timeout
+	var fade := create_tween()
+	fade.tween_property(rowan, "scale", Vector3.ONE * 0.01, 0.6)
+	await fade.finished
 	rowan.visible = false
 	WorldState.set_flag("rowan_passed")
 	hud.toast("Rowan is gone. The Hearth's flame leaps into your chest.")
@@ -394,6 +296,17 @@ func _on_resonance_changed(value: int, tier_name: String) -> void:
 	var flame := Color(1, 0.5, 0.15) if value > -30 else Color(0.7, 0.35, 1.0)
 	hearth_mat.emission = flame
 	hearth_light.light_color = flame.lightened(0.2)
+	if hearth_fire:
+		var ramp := Gradient.new()
+		if value <= -30:
+			ramp.set_color(0, Color(0.9, 0.55, 1.0, 0.9))
+			ramp.add_point(0.45, Color(0.6, 0.15, 0.7, 0.75))
+			ramp.set_color(ramp.get_point_count() - 1, Color(0.25, 0.02, 0.15, 0.0))
+		else:
+			ramp.set_color(0, Color(1.0, 0.85, 0.45, 0.9))
+			ramp.add_point(0.45, Color(1.0, 0.45, 0.12, 0.75))
+			ramp.set_color(ramp.get_point_count() - 1, Color(0.55, 0.06, 0.05, 0.0))
+		hearth_fire.color_ramp = ramp
 
 
 # --- Per-frame --------------------------------------------------------------------
@@ -458,14 +371,23 @@ func _tick_training(delta: float) -> void:
 
 
 func _update_camera(delta: float) -> void:
-	var goal: Vector3 = player.global_position + Vector3(0, 13, 10)
+	if hud.is_title_visible():
+		# Title screen: a slow orbit around the Hearth at dusk.
+		var a := _time * 0.06
+		camera.global_position = Vector3(sin(a) * 17.0, 7.5, cos(a) * 17.0)
+		camera.look_at(Vector3(0, 1.5, 0), Vector3.UP)
+		petals.global_position = Vector3(0, 6, 0)
+		return
+	var goal: Vector3 = player.global_position + CAMERA_OFFSET
 	camera.global_position = camera.global_position.lerp(goal, minf(1.0, 6.0 * delta))
-	camera.look_at(camera.global_position + Vector3(0, -13, -10), Vector3.UP)
+	camera.look_at(camera.global_position - CAMERA_OFFSET, Vector3.UP)
+	petals.global_position = player.global_position + Vector3(0, 5.5, -3)
 
 
 func _snap_camera() -> void:
-	camera.global_position = player.global_position + Vector3(0, 13, 10)
+	camera.global_position = player.global_position + CAMERA_OFFSET
 	camera.look_at(player.global_position, Vector3.UP)
+	petals.global_position = player.global_position + Vector3(0, 5.5, -3)
 
 
 # --- Debug hooks (used by the console and the smoke test) ---------------------------

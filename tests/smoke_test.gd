@@ -124,6 +124,10 @@ func _test_prologue() -> void:
 	var s1 = shades[0]
 	var s2 = shades[1]
 	var s3 = shades[2]
+	for sh in shades:
+		sh.attack_cd = 999.0  # hold their strikes while we test specific moves
+		if sh.state == "windup":
+			sh._set_state("recover")
 	# Perfect parry staggers the attacker.
 	s1.global_position = p.global_position + Vector3(0, 0, -1.2)
 	s1._face_target()
@@ -143,7 +147,10 @@ func _test_prologue() -> void:
 	p.state = "idle"
 	p.stamina = p.max_stamina
 	p.start_attack("heavy")
-	ok(await until(func(): return s2.is_staggered(), 2.0), "Heavy attack breaks a shade's poise")
+	var staggered: bool = await until(func(): return s2.is_staggered(), 2.0)
+	if not staggered:
+		print("    debug: s2 state=", s2.state, " hp=", s2.hp, " poise=", s2.poise, " dist=", p.global_position.distance_to(s2.global_position), " p.state=", p.state, " p.pos=", p.global_position, " s2.pos=", s2.global_position)
+	ok(staggered, "Heavy attack breaks a shade's poise")
 	p.hp = 50.0
 	s2.finish("consume", p)
 	ok(p.hp >= 70.0 and WorldState.counter("shades_consumed") == 1, "Consume heals and is counted")
@@ -187,7 +194,7 @@ func _test_prologue() -> void:
 	# Flip to Umbral through the console: Lumen option locks, Umbral opens.
 	main.console.run("res -50")
 	ok(WorldState.tier() == "Umbral", "Console sets Resonance")
-	ok(main.lantern_mats[0].emission.b > main.lantern_mats[0].emission.r, "Lanterns turn violet on the Dark side")
+	ok(main.lanterns[0].light_color.b > main.lanterns[0].light_color.r, "Lanterns turn violet on the Dark side")
 	await frames(2)
 	await press("interact")
 	await until(func(): return main.dialogue.active, 3.0)

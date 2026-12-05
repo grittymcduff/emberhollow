@@ -6,6 +6,8 @@ signal died
 signal hit_landed(count: int)
 
 const G := preload("res://scripts/greybox.gd")
+const Looks := preload("res://scripts/world/looks.gd")
+const LIGHT_ROLES := ["light1", "light2", "light3"]
 
 const SPEED := 6.0
 const DODGE_SPEED := 14.0
@@ -43,6 +45,9 @@ var dodge_dir := Vector3.ZERO
 var knock := Vector3.ZERO
 
 var ember_light: OmniLight3D
+var model: Node3D
+var _anim_lock := 0.0
+var _step_timer := 0.0
 var _visual: Node3D
 var _swing: MeshInstance3D
 var _ward_mesh: MeshInstance3D
@@ -65,28 +70,20 @@ func _ready() -> void:
 func _build_visual() -> void:
 	_visual = Node3D.new()
 	add_child(_visual)
-	var body := G.capsule(0.4, 1.6, G.mat(Color(0.25, 0.42, 0.62)))
-	body.position.y = 0.8
-	_visual.add_child(body)
-	var scarf := G.box(Vector3(0.62, 0.16, 0.52), G.mat(Color(0.85, 0.55, 0.25)))
-	scarf.position = Vector3(0, 1.25, 0)
-	_visual.add_child(scarf)
-	var face := G.box(Vector3(0.2, 0.18, 0.3), G.mat(Color(0.95, 0.85, 0.7)))
-	face.position = Vector3(0, 1.35, -0.38)
-	_visual.add_child(face)
-	var blade := G.box(Vector3(0.08, 0.08, 0.95), G.mat(Color(0.82, 0.82, 0.88)))
-	blade.position = Vector3(0.45, 0.9, -0.45)
-	_visual.add_child(blade)
-	_swing = G.box(Vector3(2.4, 0.06, 0.6), G.mat(Color(1, 0.85, 0.5, 0.5), Color(1, 0.7, 0.3), 1.5))
-	_swing.position = Vector3(0, 0.9, -1.3)
-	_swing.visible = false
+	model = Looks.keeper()
+	_visual.add_child(model)
+	model.rotation.y = PI  # the rig faces +Z; gameplay forward is -Z
+	model.play("idle")
+	_swing = MeshInstance3D.new()  # kept for the hit window; the animation shows the swing
 	_visual.add_child(_swing)
-	_parry_mesh = G.box(Vector3(1.1, 1.1, 0.1), G.mat(Color(0.7, 0.9, 1, 0.55), Color(0.6, 0.85, 1), 2.0))
-	_parry_mesh.position = Vector3(0, 0.9, -0.7)
+	_swing.visible = false
+	_parry_mesh = G.sphere(0.35, G.mat(Color(1, 0.85, 0.5, 0.45), Color(1, 0.8, 0.4), 3.0))
+	_parry_mesh.position = Vector3(0, 1.1, -0.6)
+	_parry_mesh.scale = Vector3(1.4, 1.4, 0.2)
 	_parry_mesh.visible = false
 	_visual.add_child(_parry_mesh)
-	_ward_mesh = G.sphere(1.0, G.mat(Color(1, 0.85, 0.45, 0.18), Color(1, 0.8, 0.4), 0.6))
-	_ward_mesh.position.y = 0.8
+	_ward_mesh = G.sphere(1.0, G.mat(Color(1, 0.85, 0.45, 0.14), Color(1, 0.8, 0.4), 0.6))
+	_ward_mesh.position.y = 0.9
 	_ward_mesh.visible = false
 	add_child(_ward_mesh)
 	ember_light = OmniLight3D.new()
@@ -95,6 +92,25 @@ func _build_visual() -> void:
 	ember_light.omni_range = 4.0
 	ember_light.position.y = 1.2
 	add_child(ember_light)
+
+
+## Plays a one-off animation and holds off idle/walk until it's done.
+func play_anim(role: String, duration: float, from_end := false) -> void:
+	model.play(role, duration, 0.08, from_end)
+	_anim_lock = duration
+
+
+func _locomotion(delta: float) -> void:
+	_anim_lock -= delta
+	if _anim_lock > 0.0:
+		return
+	var moving := velocity.length() > 0.5
+	model.play("run" if moving else "idle")
+	if moving:
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = 0.32
+			Sfx.play("step")
 
 
 func _physics_process(delta: float) -> void:
@@ -132,6 +148,10 @@ func _physics_process(delta: float) -> void:
 	velocity.y = 0.0
 	move_and_slide()
 	position.y = 0.0
+	if state == "idle":
+		_locomotion(delta)
+	else:
+		_anim_lock -= delta
 	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-facing.x, -facing.z), minf(1.0, 18.0 * delta))
 	_ward_mesh.visible = ward_charges > 0
 
@@ -160,6 +180,13 @@ func start_attack(kind: String) -> void:
 	attack_hit_done = false
 	queued_light = false
 	_set_state("attack")
+	var total: float = float(a["windup"]) + float(a["active"]) + float(a["recover"])
+	if kind == "light":
+		play_anim(LIGHT_ROLES[clampi(combo, 0, 2)], total * 1.1)
+		Sfx.play("swing")
+	else:
+		play_anim("heavy", total * 1.15)
+		Sfx.play("heavy")
 
 
 func start_dodge(move: Vector3) -> void:
@@ -167,11 +194,16 @@ func start_dodge(move: Vector3) -> void:
 		return
 	_spend(DODGE_COST)
 	dodge_dir = move.normalized() if move.length() > 0.1 else -facing
+	if move.length() > 0.1:
+		facing = dodge_dir
 	_set_state("dodge")
+	play_anim("dodge", 0.45)
+	Sfx.play("dodge")
 
 
 func start_parry() -> void:
 	_set_state("parry")
+	play_anim("parry", 0.5)
 
 
 func _tick_attack(move: Vector3) -> void:
@@ -228,6 +260,7 @@ func _do_hit(a: Dictionary) -> int:
 		if attack_kind == "heavy" and WorldState.is_dark():
 			heal(4.0 * hits)  # Bloodthirst (Umbral): heavy hits heal.
 		hit_landed.emit(hits)
+		Sfx.play("hit_heavy" if attack_kind == "heavy" else "hit")
 	return hits
 
 
@@ -244,9 +277,11 @@ func receive_hit(enemy: Node3D, damage: float) -> String:
 		if WorldState.is_light():
 			heal(6.0)  # Mending Parry (Lumen): perfect parries heal.
 		WorldState.toast.emit("Perfect parry!")
+		Sfx.play("parry")
 		return "parried"
 	if ward_charges > 0:
 		ward_charges -= 1
+		Sfx.play("block")
 		return "warded"
 	hp -= damage
 	if enemy:
@@ -254,9 +289,12 @@ func receive_hit(enemy: Node3D, damage: float) -> String:
 		away.y = 0.0
 		knock = away.normalized() * 6.0
 	_set_state("stagger")
+	play_anim("hit", 0.4)
+	Sfx.play("hurt")
 	if hp <= 0.0:
 		hp = 0.0
 		_set_state("dead")
+		play_anim("lie", 1.0, true)
 		died.emit()
 	return "hit"
 
@@ -315,6 +353,7 @@ func respawn(pos: Vector3) -> void:
 	stamina = max_stamina
 	knock = Vector3.ZERO
 	_set_state("idle")
+	play_anim("lie", 1.1)
 
 
 func _spend(amount: float) -> void:

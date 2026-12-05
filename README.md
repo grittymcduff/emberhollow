@@ -4,6 +4,16 @@ Phase 1 of the Emberhollow roadmap: a playable greybox of the prologue, "The Las
 
 Built with **Godot 4.3** (free, open source) using the Compatibility renderer, so it can export to Windows, Mac, Linux and the web.
 
+## Look
+
+Crimson dusk over rust-red earth, gilded gold and oxblood: Red Rising's palette and mood, with original characters and designs.
+
+- **Art:** all models are free CC0 kits by Quaternius (village, props, characters, outfits, animations), Kenney (sounds) and ambientCG (ground). See `assets/CREDITS.md`.
+- **The Keeper:** Quaternius' Ranger outfit with the tunic recoloured crimson, gilded pauldron and bracers, blond hair, bronze-gold sword.
+- **Shades:** the base body rendered as translucent smoke with a crimson rim (`assets/shaders/shade.gdshader`). They glow orange before they strike and ice-blue when staggered.
+- **Wisp:** a spirit-fox that glows amber on the Light path or turns to smoke and crimson on the Dark path.
+- **Alignment you can see:** lanterns and the Hearth fire burn amber at Lumen and violet at Umbral.
+
 ## Run it
 
 1. Download Godot 4.3 or newer (standard version, not .NET) from https://godotengine.org/download
@@ -39,11 +49,16 @@ Built with **Godot 4.3** (free, open source) using the Compatibility renderer, s
 
 ```
 project.godot              engine settings, autoloads
+assets/                    CC0 models, textures, animations, sounds, shaders (see CREDITS.md)
 scenes/main.tscn           entry scene (everything is built in code for now)
 scripts/
   autoload/world_state.gd  WorldState: Resonance, reputation, flags, memories, echo queue, save/load
   autoload/controls.gd     input map (keyboard, mouse, gamepad)
-  main.gd                  greybox village + prologue flow
+  main.gd                  prologue flow
+  character_model.gd       assembles a body + outfit + hair on one rig and plays the animation library
+  world/emberhollow_world.gd   builds the village, sky, lighting, fire, trees and petals
+  world/village_builder.gd     assembles houses from the modular village kit
+  world/looks.gd               character recipes: Keeper, Rowan, Tilde, shades
   player.gd                movement and the 5 combat verbs
   shade.gd                 enemy: chase, telegraph, strike, poise, spare/consume
   fox.gd                   the shade-fox / Wisp
@@ -56,6 +71,7 @@ data/
 tests/
   smoke_test.gd            automated playthrough (40 checks)
   screenshots.gd           captures key moments as PNGs
+  lookdev.tscn             a turntable scene for checking characters and props
 ```
 
 ## Writing content (no code needed)
@@ -96,6 +112,7 @@ Project > Export, add a preset (Windows, macOS, Linux or Web). In the preset's *
 
 ## Next steps (roadmap Phase 1 to 2)
 
-- Swap greybox meshes for real models and animations (the gameplay code only touches the nodes `greybox.gd` returns).
+- Add proper walk and run animations: download Quaternius' free "Universal Animation Library" (the first one) and the walk cycle can replace the current spliced one.
+- Gemini art for the gaps: title key art and dialogue portraits.
 - Move dialogue to Ink once conversations get long; WorldState's condition and effect strings map directly onto Ink external functions.
 - Build the Act 1 vertical slice: the village loop (garden, kitchen, smithy), Rootdeep Barrow, and the Hollow Stag with both variants.
