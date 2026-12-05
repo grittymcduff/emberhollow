@@ -1,0 +1,340 @@
+extends CharacterBody3D
+## The Keeper: movement and the five combat verbs from the design doc:
+## light attack, heavy attack, dodge, parry, and one Ember Art.
+
+signal died
+signal hit_landed(count: int)
+
+const G := preload("res://scripts/greybox.gd")
+
+const SPEED := 6.0
+const DODGE_SPEED := 14.0
+const DODGE_TIME := 0.28
+const DODGE_COST := 20.0
+const STAMINA_REGEN := 32.0
+const ART_COST := 50.0
+const ATTACKS := {
+	"light": {"windup": 0.08, "active": 0.12, "recover": 0.2, "damage": 10.0, "poise": 10.0,
+		"range": 2.0, "arc": 80.0, "stamina": 0.0, "lunge": 2.5},
+	"heavy": {"windup": 0.34, "active": 0.14, "recover": 0.36, "damage": 26.0, "poise": 35.0,
+		"range": 2.4, "arc": 110.0, "stamina": 25.0, "lunge": 4.0},
+}
+## Parry window in frames at 60 fps, per difficulty (design doc: Combat basics).
+const PARRY_FRAMES := {"story": 14.0, "adventurer": 10.0, "keeper": 7.0}
+
+var max_hp := 100.0
+var hp := 100.0
+var max_stamina := 100.0
+var stamina := 100.0
+var ember := 0.0
+var ward_charges := 0
+var parry_window: float = PARRY_FRAMES["adventurer"] / 60.0
+var input_locked := false
+
+var state := "idle"
+var state_time := 0.0
+var facing := Vector3(0, 0, -1)
+var attack_kind := "light"
+var attack_hit_done := false
+var combo := 0
+var queued_light := false
+var stamina_delay := 0.0
+var dodge_dir := Vector3.ZERO
+var knock := Vector3.ZERO
+
+var ember_light: OmniLight3D
+var _visual: Node3D
+var _swing: MeshInstance3D
+var _ward_mesh: MeshInstance3D
+var _parry_mesh: MeshInstance3D
+
+
+func _ready() -> void:
+	add_to_group("player")
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.4
+	cap.height = 1.6
+	cs.shape = cap
+	cs.position.y = 0.8
+	add_child(cs)
+	_build_visual()
+
+
+func _build_visual() -> void:
+	_visual = Node3D.new()
+	add_child(_visual)
+	var body := G.capsule(0.4, 1.6, G.mat(Color(0.25, 0.42, 0.62)))
+	body.position.y = 0.8
+	_visual.add_child(body)
+	var scarf := G.box(Vector3(0.62, 0.16, 0.52), G.mat(Color(0.85, 0.55, 0.25)))
+	scarf.position = Vector3(0, 1.25, 0)
+	_visual.add_child(scarf)
+	var face := G.box(Vector3(0.2, 0.18, 0.3), G.mat(Color(0.95, 0.85, 0.7)))
+	face.position = Vector3(0, 1.35, -0.38)
+	_visual.add_child(face)
+	var blade := G.box(Vector3(0.08, 0.08, 0.95), G.mat(Color(0.82, 0.82, 0.88)))
+	blade.position = Vector3(0.45, 0.9, -0.45)
+	_visual.add_child(blade)
+	_swing = G.box(Vector3(2.4, 0.06, 0.6), G.mat(Color(1, 0.85, 0.5, 0.5), Color(1, 0.7, 0.3), 1.5))
+	_swing.position = Vector3(0, 0.9, -1.3)
+	_swing.visible = false
+	_visual.add_child(_swing)
+	_parry_mesh = G.box(Vector3(1.1, 1.1, 0.1), G.mat(Color(0.7, 0.9, 1, 0.55), Color(0.6, 0.85, 1), 2.0))
+	_parry_mesh.position = Vector3(0, 0.9, -0.7)
+	_parry_mesh.visible = false
+	_visual.add_child(_parry_mesh)
+	_ward_mesh = G.sphere(1.0, G.mat(Color(1, 0.85, 0.45, 0.18), Color(1, 0.8, 0.4), 0.6))
+	_ward_mesh.position.y = 0.8
+	_ward_mesh.visible = false
+	add_child(_ward_mesh)
+	ember_light = OmniLight3D.new()
+	ember_light.light_color = Color(1, 0.7, 0.35)
+	ember_light.light_energy = 0.0
+	ember_light.omni_range = 4.0
+	ember_light.position.y = 1.2
+	add_child(ember_light)
+
+
+func _physics_process(delta: float) -> void:
+	state_time += delta
+	_regen(delta)
+	var move := Vector3.ZERO
+	if not input_locked and state != "dead":
+		var v := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		move = Vector3(v.x, 0, v.y)
+	match state:
+		"idle":
+			velocity = move * SPEED
+			if move.length() > 0.1:
+				facing = move.normalized()
+			if not input_locked:
+				_read_actions(move)
+		"attack":
+			_tick_attack(move)
+		"dodge":
+			velocity = dodge_dir * DODGE_SPEED
+			if state_time >= DODGE_TIME:
+				_set_state("idle")
+		"parry":
+			velocity = Vector3.ZERO
+			_parry_mesh.visible = state_time <= parry_window
+			if state_time >= parry_window + 0.3:
+				_set_state("idle")
+		"stagger":
+			velocity = knock
+			knock = knock.lerp(Vector3.ZERO, minf(1.0, 8.0 * delta))
+			if state_time >= 0.35:
+				_set_state("idle")
+		"dead":
+			velocity = Vector3.ZERO
+	velocity.y = 0.0
+	move_and_slide()
+	position.y = 0.0
+	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-facing.x, -facing.z), minf(1.0, 18.0 * delta))
+	_ward_mesh.visible = ward_charges > 0
+
+
+func _read_actions(move: Vector3) -> void:
+	if Input.is_action_just_pressed("attack_light"):
+		combo = 0
+		start_attack("light")
+	elif Input.is_action_just_pressed("attack_heavy"):
+		start_attack("heavy")
+	elif Input.is_action_just_pressed("dodge"):
+		start_dodge(move)
+	elif Input.is_action_just_pressed("parry"):
+		start_parry()
+	elif Input.is_action_just_pressed("art"):
+		use_art()
+
+
+func start_attack(kind: String) -> void:
+	var a: Dictionary = ATTACKS[kind]
+	if stamina < float(a["stamina"]):
+		WorldState.toast.emit("Too tired for a heavy swing.")
+		return
+	_spend(float(a["stamina"]))
+	attack_kind = kind
+	attack_hit_done = false
+	queued_light = false
+	_set_state("attack")
+
+
+func start_dodge(move: Vector3) -> void:
+	if stamina < DODGE_COST:
+		return
+	_spend(DODGE_COST)
+	dodge_dir = move.normalized() if move.length() > 0.1 else -facing
+	_set_state("dodge")
+
+
+func start_parry() -> void:
+	_set_state("parry")
+
+
+func _tick_attack(move: Vector3) -> void:
+	var a: Dictionary = ATTACKS[attack_kind]
+	var w: float = a["windup"]
+	var act: float = a["active"]
+	var rec: float = a["recover"]
+	var t := state_time
+	if t < w:
+		velocity = facing * 0.5
+	elif t < w + act:
+		velocity = facing * float(a["lunge"])
+		_swing.visible = true
+		if not attack_hit_done:
+			attack_hit_done = true
+			_do_hit(a)
+	else:
+		velocity = Vector3.ZERO
+		_swing.visible = false
+		if input_locked:
+			return
+		if Input.is_action_just_pressed("dodge"):
+			start_dodge(move)
+			return
+		if attack_kind == "light" and combo < 2 and Input.is_action_just_pressed("attack_light"):
+			queued_light = true
+		if t >= w + act + rec * (0.5 if queued_light else 1.0):
+			if queued_light:
+				combo += 1
+				if move.length() > 0.1:
+					facing = move.normalized()
+				start_attack("light")
+			else:
+				combo = 0
+				_set_state("idle")
+
+
+func _do_hit(a: Dictionary) -> int:
+	var hits := 0
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if not e.is_alive():
+			continue
+		var to: Vector3 = e.global_position - global_position
+		to.y = 0.0
+		var dist := to.length()
+		if dist > float(a["range"]) + 0.45:
+			continue
+		if dist > 0.6 and rad_to_deg(facing.angle_to(to.normalized())) > float(a["arc"]) * 0.5:
+			continue
+		e.take_hit(float(a["damage"]), float(a["poise"]), self)
+		hits += 1
+	if hits > 0:
+		ember = minf(100.0, ember + 6.0 * hits)
+		if attack_kind == "heavy" and WorldState.is_dark():
+			heal(4.0 * hits)  # Bloodthirst (Umbral): heavy hits heal.
+		hit_landed.emit(hits)
+	return hits
+
+
+## Called by enemies when their strike connects. Returns what happened.
+func receive_hit(enemy: Node3D, damage: float) -> String:
+	if state == "dead":
+		return "none"
+	if state == "dodge":
+		return "dodged"
+	if state == "parry" and state_time <= parry_window + 0.02:
+		if enemy and enemy.has_method("stagger"):
+			enemy.stagger()
+		ember = minf(100.0, ember + 15.0)
+		if WorldState.is_light():
+			heal(6.0)  # Mending Parry (Lumen): perfect parries heal.
+		WorldState.toast.emit("Perfect parry!")
+		return "parried"
+	if ward_charges > 0:
+		ward_charges -= 1
+		return "warded"
+	hp -= damage
+	if enemy:
+		var away := global_position - enemy.global_position
+		away.y = 0.0
+		knock = away.normalized() * 6.0
+	_set_state("stagger")
+	if hp <= 0.0:
+		hp = 0.0
+		_set_state("dead")
+		died.emit()
+	return "hit"
+
+
+## Ember Art: which one fires depends on your Resonance tier.
+func use_art() -> void:
+	if ember < ART_COST:
+		WorldState.toast.emit("Not enough Ember. Land hits and parries to fill it.")
+		return
+	if WorldState.is_light():
+		ward_charges = 3
+		ember -= ART_COST
+		WorldState.toast.emit("Ward: the next 3 hits are absorbed.")
+	elif WorldState.is_dark() or WorldState.has_unlock("shadowstep"):
+		var target := nearest_enemy(9.0)
+		if target == null:
+			WorldState.toast.emit("Shadowstep needs a target.")
+			return
+		var dir: Vector3 = target.global_position - global_position
+		dir.y = 0.0
+		global_position = target.global_position + dir.normalized() * 1.3
+		facing = -dir.normalized()
+		ember -= ART_COST
+		WorldState.toast.emit("Shadowstep!")
+	else:
+		ember -= ART_COST
+		heal(15.0)
+		ward_charges = maxi(ward_charges, 1)
+		WorldState.toast.emit("Dusklight: a little healing, a little shield.")
+
+
+func nearest_enemy(radius: float) -> Node3D:
+	var best: Node3D = null
+	var best_d := radius
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if not e.is_alive():
+			continue
+		var d := global_position.distance_to(e.global_position)
+		if d <= best_d:
+			best = e
+			best_d = d
+	return best
+
+
+func set_difficulty(mode: String) -> void:
+	parry_window = float(PARRY_FRAMES.get(mode, 10.0)) / 60.0
+
+
+func heal(amount: float) -> void:
+	hp = minf(max_hp, hp + amount)
+
+
+func respawn(pos: Vector3) -> void:
+	global_position = pos
+	hp = max_hp
+	stamina = max_stamina
+	knock = Vector3.ZERO
+	_set_state("idle")
+
+
+func _spend(amount: float) -> void:
+	if amount <= 0.0:
+		return
+	stamina -= amount
+	stamina_delay = 0.6
+
+
+func _regen(delta: float) -> void:
+	if stamina_delay > 0.0:
+		stamina_delay -= delta
+	elif state != "dodge":
+		stamina = minf(max_stamina, stamina + STAMINA_REGEN * delta)
+
+
+func _set_state(s: String) -> void:
+	state = s
+	state_time = 0.0
+	if s != "attack":
+		_swing.visible = false
+	if s != "parry":
+		_parry_mesh.visible = false

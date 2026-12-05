@@ -1,0 +1,29 @@
+; Engine configuration file.
+; Emberhollow - prologue prototype (Phase 1 of the roadmap).
+
+config_version=5
+
+[application]
+
+config/name="Emberhollow"
+config/description="Cozy action RPG prototype: the prologue slice."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[autoload]
+
+WorldState="*res://scripts/autoload/world_state.gd"
+Controls="*res://scripts/autoload/controls.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

@@ -1,0 +1,255 @@
+extends CharacterBody3D
+## A shade: chases, glows orange before it strikes (the telegraph), then strikes.
+## Break its poise and it staggers (glows blue): then you can Spare or Consume it.
+
+signal defeated(shade: Node, how: String)
+
+const G := preload("res://scripts/greybox.gd")
+const SPEED := 3.0
+const WINDUP := 0.65
+const STRIKE_RANGE := 2.0
+const STRIKE_ARC := 140.0
+const DAMAGE := 12.0
+const STAGGER_TIME := 3.5
+
+var max_hp := 40.0
+var hp := 40.0
+var max_poise := 30.0
+var poise := 30.0
+var state := "chase"
+var t := 0.0
+var attack_cd := 1.0
+var target: Node3D
+var knock := Vector3.ZERO
+var last_result := ""
+
+var _visual: Node3D
+var _mat: StandardMaterial3D
+var _shape: CollisionShape3D
+var _flash := 0.0
+var _stuck_time := 0.0
+var _steer_side := 1.0
+
+
+func _ready() -> void:
+	add_to_group("enemy")
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	_shape = CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.45
+	cap.height = 1.4
+	_shape.shape = cap
+	_shape.position.y = 0.7
+	add_child(_shape)
+	_visual = Node3D.new()
+	add_child(_visual)
+	_mat = G.mat(Color(0.18, 0.12, 0.28), Color(0.35, 0.2, 0.6), 0.6)
+	var body := G.capsule(0.45, 1.4, _mat)
+	body.position.y = 0.7
+	_visual.add_child(body)
+	var eye_mat := G.mat(Color(0.9, 0.95, 1.0), Color(0.8, 0.9, 1.0), 3.0)
+	for x in [-0.15, 0.15]:
+		var eye := G.sphere(0.07, eye_mat)
+		eye.position = Vector3(x, 1.1, -0.4)
+		_visual.add_child(eye)
+	attack_cd = randf_range(0.8, 1.8)
+	_steer_side = 1.0 if randf() < 0.5 else -1.0
+	if target == null:
+		target = get_tree().get_first_node_in_group("player")
+
+
+func _physics_process(delta: float) -> void:
+	t += delta
+	attack_cd -= delta
+	_flash = maxf(0.0, _flash - delta * 4.0)
+	if state in ["chase", "windup", "recover", "hurt"]:
+		poise = minf(max_poise, poise + 4.0 * delta)
+	match state:
+		"chase":
+			_chase()
+		"windup":
+			velocity = Vector3.ZERO
+			_face_target()
+			if t >= WINDUP:
+				_strike()
+		"recover":
+			velocity = Vector3.ZERO
+			if t >= 0.55:
+				_set_state("chase")
+		"hurt":
+			velocity = knock
+			knock = knock.lerp(Vector3.ZERO, minf(1.0, 10.0 * delta))
+			if t >= 0.25:
+				_set_state("chase")
+		"staggered":
+			velocity = Vector3.ZERO
+			_visual.rotation.z = sin(t * 9.0) * 0.15
+			if t >= STAGGER_TIME:
+				poise = max_poise
+				_visual.rotation.z = 0.0
+				_set_state("chase")
+		"spared":
+			if is_instance_valid(target):
+				var away := global_position - target.global_position
+				away.y = 0.0
+				velocity = away.normalized() * 2.5
+			_visual.scale = Vector3.ONE * maxf(0.01, 1.0 - t / 1.5)
+			if t >= 1.5:
+				queue_free()
+		"dying":
+			velocity = Vector3.ZERO
+			_visual.scale = Vector3.ONE * maxf(0.01, 1.0 - t / 0.6)
+			if t >= 0.6:
+				queue_free()
+	velocity.y = 0.0
+	var wanted := velocity.length()
+	move_and_slide()
+	position.y = 0.0
+	if state == "chase" and wanted > 0.5 and get_real_velocity().length() < wanted * 0.4:
+		_stuck_time += delta
+	else:
+		_stuck_time = maxf(0.0, _stuck_time - delta * 0.5)
+	if _stuck_time > 2.0:
+		_steer_side = -_steer_side
+		_stuck_time = 0.3
+	_update_look()
+
+
+func _chase() -> void:
+	if not _target_ok():
+		velocity = Vector3.ZERO
+		return
+	var to := target.global_position - global_position
+	to.y = 0.0
+	var dist := to.length()
+	_face_target()
+	if dist > 1.6:
+		var dir := to.normalized()
+		# Simple steering: if we're pressed against something, slide around it.
+		if _stuck_time > 0.25:
+			dir = (dir + dir.cross(Vector3.UP) * _steer_side * 1.5).normalized()
+		velocity = dir * SPEED
+	else:
+		velocity = Vector3.ZERO
+	if attack_cd <= 0.0 and dist <= 2.2:
+		_set_state("windup")
+
+
+func _strike() -> void:
+	if _target_ok():
+		var to := target.global_position - global_position
+		to.y = 0.0
+		var fwd := Vector3(-sin(_visual.rotation.y), 0, -cos(_visual.rotation.y))
+		if to.length() <= STRIKE_RANGE and rad_to_deg(fwd.angle_to(to.normalized())) <= STRIKE_ARC * 0.5:
+			last_result = target.receive_hit(self, DAMAGE)
+		else:
+			last_result = "missed"
+	attack_cd = randf_range(1.2, 2.0)
+	# A parry may already have staggered us during receive_hit().
+	if state == "windup":
+		_set_state("recover")
+
+
+func _face_target() -> void:
+	if not _target_ok():
+		return
+	var to := target.global_position - global_position
+	if to.length() > 0.01:
+		_visual.rotation.y = atan2(-to.x, -to.z)
+
+
+func _target_ok() -> bool:
+	return is_instance_valid(target) and target.get("state") != "dead"
+
+
+func _update_look() -> void:
+	var glow := Color(0.35, 0.2, 0.6)
+	var energy := 0.6
+	var s := 1.0
+	if state == "windup":
+		var r := clampf(t / WINDUP, 0.0, 1.0)
+		glow = Color(1.0, 0.45, 0.15)
+		energy = 0.6 + 3.0 * r
+		s = 1.0 + 0.15 * r
+	elif state == "staggered":
+		glow = Color(0.5, 0.8, 1.0)
+		energy = 1.5 + sin(t * 8.0)
+	if _flash > 0.0:
+		glow = glow.lerp(Color.WHITE, _flash)
+		energy += 2.0 * _flash
+	_mat.emission = glow
+	_mat.emission_energy_multiplier = energy
+	if state in ["chase", "windup", "recover", "hurt", "staggered"]:
+		_visual.scale = Vector3.ONE * s
+
+
+func take_hit(damage: float, poise_damage: float, source: Node3D) -> void:
+	if not is_alive():
+		return
+	hp -= damage
+	_flash = 1.0
+	if hp <= 0.0:
+		_die("killed")
+		return
+	if state == "staggered":
+		return
+	poise -= poise_damage
+	if poise <= 0.0:
+		stagger()
+		return
+	# Light hits don't interrupt a wind-up: dodge or parry it instead.
+	if state != "windup" or poise_damage >= 25.0:
+		if source:
+			var away := global_position - source.global_position
+			away.y = 0.0
+			knock = away.normalized() * 4.0
+		_set_state("hurt")
+
+
+func stagger() -> void:
+	if not is_alive():
+		return
+	poise = 0.0
+	_set_state("staggered")
+
+
+func is_alive() -> bool:
+	return state not in ["dying", "spared"]
+
+
+func is_staggered() -> bool:
+	return state == "staggered"
+
+
+## The poise-break finisher: Spare (+Light) or Consume (+Dark, heals you).
+func finish(how: String, player: Node) -> void:
+	if not is_staggered():
+		return
+	if how == "spare":
+		WorldState.change_resonance(2)
+		WorldState.add_counter("shades_spared")
+		WorldState.toast.emit("Spared. The shade slips back into the woods.")
+		_set_state("spared")
+		remove_from_group("enemy")
+		_shape.set_deferred("disabled", true)
+		defeated.emit(self, "spared")
+	else:
+		WorldState.change_resonance(-2)
+		WorldState.add_counter("shades_consumed")
+		if player:
+			player.heal(20.0)
+			player.ember = minf(100.0, player.ember + 10.0)
+		WorldState.toast.emit("Consumed. Its cold light becomes yours.")
+		_die("consumed")
+
+
+func _die(how: String) -> void:
+	_set_state("dying")
+	remove_from_group("enemy")
+	_shape.set_deferred("disabled", true)
+	defeated.emit(self, how)
+
+
+func _set_state(s: String) -> void:
+	state = s
+	t = 0.0
