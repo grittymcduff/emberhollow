@@ -16,9 +16,28 @@
 				"speaker": "Elder Rowan",
 				"text": "I need a pair of hands before the night is over. Will you lend yours?",
 				"options": [
-					{"text": "Let me help. Tell me what to do.", "tag": "Lumen", "effects": ["resonance +2", "memory rowan offered_help 2"], "next": "n4_kind"},
-					{"text": "What's in it for me?", "tag": "Umbral", "effects": ["resonance -2", "memory rowan asked_price 2"], "next": "n4_blunt"},
-					{"text": "Who are you?", "next": "n_who"}
+					{
+						"text": "Let me help. Tell me what to do.",
+						"tag": "Lumen",
+						"effects": [
+							"resonance +2",
+							"memory rowan offered_help 2"
+						],
+						"next": "n4_kind"
+					},
+					{
+						"text": "What's in it for me?",
+						"tag": "Umbral",
+						"effects": [
+							"resonance -2",
+							"memory rowan asked_price 2"
+						],
+						"next": "n4_blunt"
+					},
+					{
+						"text": "Who are you?",
+						"next": "n_who"
+					}
 				]
 			},
 			"n_who": {
@@ -39,7 +58,9 @@
 			"n5": {
 				"speaker": "Elder Rowan",
 				"text": "The Hearth chooses its Keeper. I think... it already has. Listen. The shades will come for it tonight. Don't let them have it.",
-				"effects": ["event rowan_passes"],
+				"effects": [
+					"event rowan_passes"
+				],
 				"next": "end"
 			}
 		}
@@ -50,32 +71,64 @@
 			"f1": {
 				"speaker": "",
 				"text": "A shade-fox cub lies in the frost, one paw caught in a snare of shadow. It hisses at you... then whimpers.",
-				"next": "f2"
+				"next": "f2",
+				"portrait": "portrait_wisp_shadow"
 			},
 			"f2": {
 				"speaker": "",
 				"text": "The Hearth's flame stirs in your chest. You could shelter the cub, or take what little light it has left.",
 				"options": [
-					{"text": "Shelter it. Free the paw and carry it to the Hearth.", "tag": "Lumen", "weight": "defining",
-					 "effects": ["resonance +35", "flag wisp_form ember", "memory tilde sheltered_fox 4", "bond wisp +20", "echo 1 letter_tilde_kind"],
-					 "next": "f_shelter"},
-					{"text": "Drain its essence. The Hearth needs it more.", "tag": "Umbral", "weight": "defining",
-					 "effects": ["resonance -35", "flag wisp_form shadow", "unlock shadowstep", "memory tilde drained_fox 4", "bond wisp -10", "echo 1 letter_tilde_wary"],
-					 "next": "f_drain"},
-					{"text": "Not yet. Step back.", "next": "end"}
-				]
+					{
+						"text": "Shelter it. Free the paw and carry it to the Hearth.",
+						"tag": "Lumen",
+						"weight": "defining",
+						"effects": [
+							"resonance +35",
+							"flag wisp_form ember",
+							"memory tilde sheltered_fox 4",
+							"bond wisp +20",
+							"echo 1 letter_tilde_kind"
+						],
+						"next": "f_shelter"
+					},
+					{
+						"text": "Drain its essence. The Hearth needs it more.",
+						"tag": "Umbral",
+						"weight": "defining",
+						"effects": [
+							"resonance -35",
+							"flag wisp_form shadow",
+							"unlock shadowstep",
+							"memory tilde drained_fox 4",
+							"bond wisp -10",
+							"echo 1 letter_tilde_wary"
+						],
+						"next": "f_drain"
+					},
+					{
+						"text": "Not yet. Step back.",
+						"next": "end"
+					}
+				],
+				"portrait": "portrait_wisp_shadow"
 			},
 			"f_shelter": {
 				"speaker": "",
 				"text": "The cub stops shaking. Its fur catches the light and begins to glow like a coal. It limps after you and won't leave your side. You name it Wisp.",
-				"effects": ["event fox_chosen"],
-				"next": "end"
+				"effects": [
+					"event fox_chosen"
+				],
+				"next": "end",
+				"portrait": "portrait_wisp_ember"
 			},
 			"f_drain": {
 				"speaker": "",
 				"text": "Cold light pours out of the cub and into you. Shadowstep awakens (press R with 50 Ember). The cub doesn't die. It goes dark and quiet, and follows you anyway, the way hungry things do. You name it Wisp.",
-				"effects": ["event fox_chosen"],
-				"next": "end"
+				"effects": [
+					"event fox_chosen"
+				],
+				"next": "end",
+				"portrait": "portrait_wisp_shadow"
 			}
 		}
 	},
@@ -85,8 +138,18 @@
 			"t1": {
 				"speaker": "Old Tilde",
 				"variants": [
-					{"if": ["memory tilde sheltered_fox >= 3"], "text": "So you're the one who carried a shade-fox through my cabbages. It's glowing, you know. Never seen the like."},
-					{"if": ["memory tilde drained_fox >= 3"], "text": "I saw what you did to that cub. Mm. The Hearth will remember it, Keeper. So will I."}
+					{
+						"if": [
+							"memory tilde sheltered_fox >= 3"
+						],
+						"text": "So you're the one who carried a shade-fox through my cabbages. It's glowing, you know. Never seen the like."
+					},
+					{
+						"if": [
+							"memory tilde drained_fox >= 3"
+						],
+						"text": "I saw what you did to that cub. Mm. The Hearth will remember it, Keeper. So will I."
+					}
 				],
 				"text": "You're the new Keeper, then. Old Tilde. I grow things.",
 				"next": "t2"
@@ -94,8 +157,18 @@
 			"t2": {
 				"speaker": "Old Tilde",
 				"variants": [
-					{"if": ["counter shades_spared >= 2"], "text": "And you let the shades go. Soft heart. Might be the death of you... or the saving of us."},
-					{"if": ["counter shades_consumed >= 2"], "text": "Ate the shades too, by the smell of you. Keeps you strong. Keep an eye on what it costs."}
+					{
+						"if": [
+							"counter shades_spared >= 2"
+						],
+						"text": "And you let the shades go. Soft heart. Might be the death of you... or the saving of us."
+					},
+					{
+						"if": [
+							"counter shades_consumed >= 2"
+						],
+						"text": "Ate the shades too, by the smell of you. Keeps you strong. Keep an eye on what it costs."
+					}
 				],
 				"text": "Rowan would want you to rest. Then work. Plenty of work.",
 				"next": "t3"
@@ -104,11 +177,37 @@
 				"speaker": "Old Tilde",
 				"text": "So. What kind of Keeper are you going to be?",
 				"options": [
-					{"text": "One who takes care of this village.", "tag": "Lumen", "requires": ["resonance >= 30"], "locked_hint": "Lumen tier",
-					 "effects": ["rep village +5", "bond tilde +5"], "next": "t4_light"},
-					{"text": "One this village can't do without.", "tag": "Umbral", "requires": ["resonance <= -30"], "locked_hint": "Umbral tier",
-					 "effects": ["rep village -3", "resonance -2", "bond tilde -3"], "next": "t4_dark"},
-					{"text": "I don't know yet. Where do I start?", "next": "t5"}
+					{
+						"text": "One who takes care of this village.",
+						"tag": "Lumen",
+						"requires": [
+							"resonance >= 30"
+						],
+						"locked_hint": "Lumen tier",
+						"effects": [
+							"rep village +5",
+							"bond tilde +5"
+						],
+						"next": "t4_light"
+					},
+					{
+						"text": "One this village can't do without.",
+						"tag": "Umbral",
+						"requires": [
+							"resonance <= -30"
+						],
+						"locked_hint": "Umbral tier",
+						"effects": [
+							"rep village -3",
+							"resonance -2",
+							"bond tilde -3"
+						],
+						"next": "t4_dark"
+					},
+					{
+						"text": "I don't know yet. Where do I start?",
+						"next": "t5"
+					}
 				]
 			},
 			"t4_light": {
@@ -124,7 +223,10 @@
 			"t5": {
 				"speaker": "Old Tilde",
 				"text": "The barrow under Mossreach Woods. That's where the Dimming crawls out. But not today. Today, the garden.",
-				"effects": ["flag met_tilde true", "toast Act 1 continues in the next build."],
+				"effects": [
+					"flag met_tilde true",
+					"toast Act 1 continues in the next build."
+				],
 				"next": "end"
 			}
 		}

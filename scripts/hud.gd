@@ -164,14 +164,27 @@ func _build_card() -> void:
 
 func _build_title() -> void:
 	_title = ColorRect.new()
-	(_title as ColorRect).color = Color(0.06, 0.02, 0.04, 0.38)
+	(_title as ColorRect).color = Color(0.04, 0.01, 0.03, 1.0)
 	add_child(_title)
 	UI.place(_title, 0, 0, 1, 1)
+	# Key art (generated with Gemini) fills the screen behind the menu.
+	var art := TextureRect.new()
+	art.texture = load("res://assets/art/key_art.jpg")
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title.add_child(art)
+	UI.place(art, 0, 0, 1, 1)
+	var shade := ColorRect.new()
+	shade.color = Color(0.05, 0.01, 0.03, 0.45)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title.add_child(shade)
+	UI.place(shade, 0.0, 0.0, 0.42, 1.0)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 14)
 	_title.add_child(v)
-	UI.place(v, 0.3, 0.12, 0.7, 0.92)
+	UI.place(v, 0.03, 0.1, 0.4, 0.92)
 	var t := UI.label("EMBERHOLLOW", 64, UI.GOLD)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
@@ -194,6 +207,7 @@ func _build_title() -> void:
 		"Space: dodge     L or Shift: parry (when a shade glows orange)\n" +
 		"R: Ember Art     ` or F1: debug console", 15, Color(0.85, 0.83, 0.78))
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(c)
 
 

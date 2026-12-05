@@ -21,6 +21,15 @@ var _speaker: Label
 var _text: RichTextLabel
 var _options: VBoxContainer
 var _continue: Button
+var _portrait: TextureRect
+var _portrait_frame: PanelContainer
+
+## Speaker name -> portrait file in assets/art. A node can override with "portrait".
+const PORTRAITS := {
+	"Elder Rowan": "portrait_rowan",
+	"Old Tilde": "portrait_tilde",
+	"Keeper": "portrait_keeper",
+}
 
 
 func _ready() -> void:
@@ -34,10 +43,26 @@ func _build() -> void:
 	_panel = PanelContainer.new()
 	_panel.add_theme_stylebox_override("panel", UI.panel_style())
 	add_child(_panel)
-	UI.place(_panel, 0.14, 0.6, 0.86, 0.97)
+	UI.place(_panel, 0.1, 0.6, 0.9, 0.97)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	_panel.add_child(row)
+	_portrait_frame = PanelContainer.new()
+	var frame := UI.panel_style(1.0)
+	frame.set_content_margin_all(3)
+	frame.set_corner_radius_all(8)
+	_portrait_frame.add_theme_stylebox_override("panel", frame)
+	_portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_portrait_frame)
+	_portrait = TextureRect.new()
+	_portrait.custom_minimum_size = Vector2(190, 190)
+	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_portrait_frame.add_child(_portrait)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
-	_panel.add_child(v)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(v)
 	_speaker = UI.label("", 22, UI.GOLD)
 	v.add_child(_speaker)
 	_text = RichTextLabel.new()
@@ -81,6 +106,7 @@ func _go(node_id: String) -> void:
 	WorldState.apply_all(_node.get("effects", []))
 	_speaker.text = str(_node.get("speaker", ""))
 	_speaker.visible = _speaker.text != ""
+	_set_portrait(str(_node.get("portrait", PORTRAITS.get(_speaker.text, ""))))
 	_text.text = _pick_text(_node)
 	for c in _options.get_children():
 		_options.remove_child(c)
@@ -111,6 +137,14 @@ func _go(node_id: String) -> void:
 			first = b
 	if first:
 		first.grab_focus()
+
+
+func _set_portrait(art: String) -> void:
+	if art == "":
+		_portrait_frame.visible = false
+		return
+	_portrait.texture = load("res://assets/art/%s.jpg" % art)
+	_portrait_frame.visible = true
 
 
 func _pick_text(node: Dictionary) -> String:
