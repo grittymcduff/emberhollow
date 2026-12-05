@@ -10,6 +10,8 @@ const G := preload("res://scripts/greybox.gd")
 
 const LEAF_COLORS := [Color(0.62, 0.07, 0.1), Color(0.5, 0.04, 0.08), Color(0.74, 0.14, 0.12), Color(0.82, 0.3, 0.14), Color(0.42, 0.04, 0.09)]
 const SKY_ART := "res://assets/art/sky_panorama.jpg"
+## Front door of the Keeper's cottage (the west plaza house faces +X).
+const HOME_DOOR := Vector3(-7.4, 0, -0.5)
 
 static var _leaf_tex: Texture2D
 
@@ -276,11 +278,38 @@ static func _wall_lantern(main: Node3D, house_pos: Vector3, rot: float, depth: f
 	main.lantern_cores.append(core)
 
 
+## The Keeper's home: Rowan's old cottage on the west side of the plaza.
+## Its door is the sleep trigger (go inside to rest and save).
+static func _home_door(main: Node3D) -> Node3D:
+	var door := Node3D.new()
+	door.name = "HomeDoor"
+	main.add_child(door)
+	door.position = HOME_DOOR
+	var sign := Label3D.new()
+	sign.text = "Keeper's Cottage"
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.font_size = 36
+	sign.pixel_size = 0.006
+	sign.outline_size = 8
+	sign.modulate = Color(1.0, 0.86, 0.6)
+	sign.position = Vector3(0.9, 2.9, 0)
+	sign.no_depth_test = true
+	door.add_child(sign)
+	# Warm light spilling from the doorway.
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.7, 0.4)
+	glow.light_energy = 0.9
+	glow.omni_range = 3.5
+	glow.position = Vector3(0.6, 1.6, 0)
+	door.add_child(glow)
+	return door
+
+
 # --- Props: the lived-in clutter of the painting ---------------------------------------
 
 static func _props(main: Node3D) -> void:
-	main.bedroll = VB.prop(main, "Bed_Twin1", Vector3(-3.6, 0, 1.4), 0.35)
-	VB.prop(main, "Chest_Wood", Vector3(-3.8, 0, -0.8), 0.3, 1.0, 0.45)
+	main.bedroll = _home_door(main)
+	VB.prop(main, "Chest_Wood", Vector3(-6.6, 0, -2.4), PI * 0.5, 1.0, 0.45)
 	VB.prop(main, "Bench", Vector3(3.5, 0, 2.2), -1.2)
 	# Barrels and crates along the house fronts
 	for spec in [[Vector3(-5.2, 0, 14.2), "Barrel"], [Vector3(-5.4, 0, 15.2), "Barrel_Apples"], [Vector3(5.3, 0, 12.6), "Barrel"],

@@ -166,10 +166,10 @@ func _test_prologue() -> void:
 	ok(WorldState.get_flag("wisp_form") == "ember", "Sheltering the cub sets wisp_form = ember")
 	ok(WorldState.tier() == "Lumen", "Defining choice moves you to Lumen (%d)" % WorldState.resonance)
 	ok(main.fox.mode == "follow", "Wisp now follows you")
-	ok(main.stage == "sleep", "Objective: sleep by the Hearth")
+	ok(main.stage == "sleep", "Objective: go home and sleep")
 
 	# Sleep: save, day 2, echo letters
-	p.global_position = main.bedroll.global_position + Vector3(0.8, 0, 0)
+	p.global_position = main.bedroll.global_position + Vector3(1.0, 0, 0)
 	await frames(3)
 	await press("interact")
 	ok(await until(func(): return main.hud.letters_open(), 12.0), "Morning mail arrives after sleeping")

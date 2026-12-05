@@ -146,7 +146,7 @@ func _register_interactables() -> void:
 			"when": func(): return stage == "arrive", "do": func(): dialogue.start("rowan_intro")},
 		{"node": fox, "radius": 2.4, "prompt": "Approach the shade-fox",
 			"when": func(): return stage == "fox", "do": func(): dialogue.start("fox_choice")},
-		{"node": bedroll, "radius": 2.2, "prompt": "Sleep by the Hearth (saves the game)",
+		{"node": bedroll, "radius": 2.2, "prompt": "Go home and sleep (saves the game)",
 			"when": func(): return stage in ["sleep", "act1"], "do": func(): sleep()},
 		{"node": tilde, "radius": 2.8, "prompt": "Talk to Old Tilde",
 			"when": func(): return stage == "act1", "do": func(): dialogue.start("tilde_day2")},
@@ -199,9 +199,9 @@ func _set_stage(s: String) -> void:
 		"fox":
 			hud.set_objective("Something whimpers at the edge of the woods, to the north.")
 		"sleep":
-			hud.set_objective("Rest by the Hearth. Sleeping saves your game.")
+			hud.set_objective("Go home to the Keeper's Cottage, west of the Hearth, and sleep. Sleeping saves your game.")
 		"act1":
-			hud.set_objective("Day %d. Talk to Old Tilde by the garden, spar with the shade at the woods, or sleep to pass the day." % WorldState.day)
+			hud.set_objective("Day %d. Talk to Old Tilde by her garden, spar with the shade at the woods, or go home to sleep." % WorldState.day)
 			hud.set_hint("End of the prologue slice.\nTry the debug console (` or F1) to flip your Resonance and talk to Tilde again.")
 
 
@@ -279,9 +279,10 @@ func sleep() -> void:
 		return
 	busy = true
 	var first_night := stage == "sleep"
+	Sfx.play("door")
 	await hud.fade_out()
 	var letters: Array = WorldState.advance_day()
-	player.respawn(RESPAWN_POS + Vector3(-1.5, 0, 0))
+	player.respawn(bedroll.global_position + Vector3(1.4, 0, 0))  # step back out of the front door
 	if fox.mode == "follow":
 		fox.global_position = player.global_position + Vector3(1.1, 0, 1.0)
 	tilde.visible = true

@@ -54,7 +54,7 @@ func run(m) -> void:
 	main.dialogue.choose_index(1)
 	await _wait(0.2)
 	main.dialogue.advance()
-	p.global_position = main.bedroll.global_position + Vector3(1, 0, 0)
+	p.global_position = main.bedroll.global_position + Vector3(1.2, 0, 0)
 	await _wait(0.2)
 	main.sleep()
 	await _until(func(): return main.hud.letters_open(), 12.0)
