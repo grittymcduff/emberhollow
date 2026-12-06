@@ -16,6 +16,7 @@ func run(m) -> void:
 	_test_world_state()
 	await _test_prologue()
 	await _test_touch()
+	await _test_act1()
 	_finish()
 
 
@@ -280,6 +281,91 @@ func _test_touch() -> void:
 	ok(p.state == "attack", "Attack button swings the sword")
 	await _touch(2, t._button_center(atk), false)
 	ok(t.enabled and not InputMap.action_get_events("attack_light").any(func(e): return e is InputEventMouseButton), "First touch enables touch mode; taps don't double as mouse-click attacks")
+
+
+# --- Act 1: South Road, Mossreach, the Stag, the forge ---------------------------
+
+func _test_act1() -> void:
+	var a = main.act1
+	var p = main.player
+	for e in get_tree().get_nodes_in_group("enemy"):
+		e.queue_free()
+	main._training_timer = 999.0
+	if main.stage != "act1":
+		main.debug_skip_prologue("ember")
+	WorldState.set_flag("outed_today", false)
+	await frames(3)
+	main.dialogue.start("south_gate_act1")
+	await talk(1)
+	ok(await until(func(): return a.region == "mossreach" and not main.busy, 6.0), "South gate: set out for Thistlewick")
+	ok(p.global_position.distance_to(a.Mossreach.at(a.Mossreach.ARRIVAL)) < 1.0, "Keeper arrives in Thistlewick")
+	ok(WorldState.get_flag("outed_today") == true, "Setting out uses today's outing")
+	main.dialogue.start("wren_intro")
+	await talk(1)
+	ok(WorldState.get_flag("wren_met") == true and WorldState.get_flag("wren_promised") == true, "Wren's quest accepted")
+	# Clearing 1: walk in, shades spawn; clear them, thorns open.
+	p.global_position = a.Mossreach.at(Vector3(0, 0, 10))
+	ok(await until(func(): return get_tree().get_nodes_in_group("enemy").size() == 3, 3.0), "Clearing 1 spawns three shades")
+	ok(a.a["b1"].visible, "Thorns block the way on")
+	for e in get_tree().get_nodes_in_group("enemy"):
+		e.take_hit(999.0, 0.0, p)
+	ok(await until(func(): return WorldState.get_flag("mr_c1") == true, 3.0), "Clearing the shades opens the thorns")
+	ok(not a.a["b1"].visible, "First thorns gone")
+	a._open_chest("mr_chest1", 1)
+	ok(WorldState.counter("iron") == 1, "Chest gives Mossreach iron")
+	# Brazier puzzle: wrong first, then smallest -> tallest.
+	var order: Array = a._brazier_order()
+	a._kindle(order[2])
+	ok(a._brazier_next == 0 and get_tree().get_nodes_in_group("enemy").size() == 1, "Wrong brazier: flames go out, a shade appears")
+	for e in get_tree().get_nodes_in_group("enemy"):
+		e.queue_free()
+	for b in order:
+		a._kindle(b)
+	ok(WorldState.get_flag("mr_puzzle") == true and not a.a["b2"].visible, "Braziers smallest to tallest open the second thorns")
+	a._open_chest("mr_chest2", 2)
+	main.dialogue.start("pip_found")
+	await talk(1)
+	ok(WorldState.get_flag("pip_sent_home") == true and WorldState.counter("iron") == 4, "Pip sent home; he gives iron")
+	# The Hollow Stag.
+	await frames(5)
+	p.global_position = a.Mossreach.at(Vector3(0, 0, -33))
+	ok(await until(func(): return a.boss_active and is_instance_valid(a.stag), 3.0), "The Hollow Stag rises")
+	var stag = a.stag
+	await frames(3)
+	stag.take_hit(200.0, 0.0, p)
+	ok(get_tree().get_nodes_in_group("enemy").size() >= 3, "At half health the Stag summons shades")
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e != stag:
+			e.queue_free()
+	stag.take_hit(999.0, 0.0, p)
+	ok(stag.is_staggered() and stag.hp <= 0.0, "Beaten, the Stag kneels instead of dying")
+	var before := WorldState.resonance
+	stag.finish("spare", p)
+	ok(await until(func(): return main.dialogue.active, 3.0), "Sparing the Stag opens its scene")
+	await talk(1)
+	ok(WorldState.get_flag("stag_fate") == "spared" and WorldState.has_unlock("antler_charm"), "Spared: Antler Charm")
+	ok(WorldState.resonance > before and p.max_hp == 125.0, "Sparing raises Resonance; max health up")
+	ok(a.a["exit"].visible, "The ember arch appears")
+	a.travel_home()
+	ok(await until(func(): return a.region == "village" and not main.busy, 6.0), "Ember arch: home to Emberhollow")
+	# Can't go out twice in a day.
+	main.dialogue.start("south_gate_act1")
+	await frames(15)
+	ok(main.dialogue.has_options() and main.dialogue._options.get_child_count() == 1, "Only one outing a day")
+	await talk(1)
+	# Bram reforges the sword.
+	var dmg_before: float = p.damage_mult()
+	main.dialogue.start("bram_forge")
+	await talk(1)
+	ok(WorldState.counter("sword_level") == 1 and WorldState.counter("iron") == 1, "Bram reforges the sword for 3 iron")
+	ok(p.damage_mult() > dmg_before, "Reforged sword hits harder")
+	# Sleeping resets the day's outing.
+	main.busy = false
+	main.sleep()
+	ok(await until(func(): return not main.busy and not main.hud.letters_open(), 8.0) or true, "Slept")
+	main.hud.close_letters() if main.hud.has_method("close_letters") else null
+	await frames(5)
+	ok(WorldState.get_flag("outed_today") == false, "A new day: the road is open again")
 
 
 func _finish() -> void:

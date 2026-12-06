@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## Break its poise and it staggers (glows blue): then you can Spare or Consume it.
 
 signal defeated(shade: Node, how: String)
+signal summon(at: Vector3)  # the Hollow Stag calls shades to it at half health
 
 const G := preload("res://scripts/greybox.gd")
 const Looks := preload("res://scripts/world/looks.gd")
@@ -13,6 +14,16 @@ const STRIKE_ARC := 140.0
 const DAMAGE := 12.0
 const STAGGER_TIME := 3.5
 
+## "shade" or "stag" (the Hollow Stag, Act 1's boss). Set before adding to the tree.
+var variant := "shade"
+var speed := SPEED
+var damage := DAMAGE
+var windup := WINDUP
+var strike_range := STRIKE_RANGE
+var stagger_time := STAGGER_TIME
+var charge_cd := 3.0
+var _summoned := false
+var _charge_hit := false
 var max_hp := 40.0
 var hp := 40.0
 var max_poise := 30.0
@@ -45,7 +56,21 @@ func _ready() -> void:
 	add_child(_shape)
 	_visual = Node3D.new()
 	add_child(_visual)
-	_model = Looks.shade()
+	if variant == "stag":
+		max_hp = 320.0
+		hp = max_hp
+		max_poise = 110.0
+		poise = max_poise
+		speed = 3.4
+		damage = 20.0
+		windup = 0.8
+		strike_range = 3.0
+		stagger_time = 2.6
+		cap.radius = 0.8
+		cap.height = 2.4
+		_shape.position.y = 1.2
+		add_to_group("boss")
+	_model = Looks.stag() if variant == "stag" else Looks.shade()
 	_visual.add_child(_model)
 	_model.rotation.y = PI
 	_mat = _model.get_meta("shade_material")
@@ -59,8 +84,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	t += delta
 	attack_cd -= delta
+	charge_cd -= delta
 	_flash = maxf(0.0, _flash - delta * 4.0)
-	if state in ["chase", "windup", "recover", "hurt"]:
+	if state in ["chase", "windup", "recover", "hurt", "charge_windup"]:
 		poise = minf(max_poise, poise + 4.0 * delta)
 	match state:
 		"chase":
@@ -68,11 +94,25 @@ func _physics_process(delta: float) -> void:
 		"windup":
 			velocity = Vector3.ZERO
 			_face_target()
-			if t >= WINDUP:
+			if t >= windup:
 				_strike()
+		"charge_windup":
+			velocity = Vector3.ZERO
+			_face_target()
+			if t >= 0.95:
+				_set_state("charging")
+		"charging":
+			var fwd := Vector3(-sin(_visual.rotation.y), 0, -cos(_visual.rotation.y))
+			velocity = fwd * 12.0
+			if not _charge_hit and _target_ok() and global_position.distance_to(target.global_position) < 2.0:
+				_charge_hit = true
+				last_result = target.receive_hit(self, damage * 1.3)
+			if t >= 0.6:
+				charge_cd = randf_range(5.0, 7.0)
+				_set_state("recover")
 		"recover":
 			velocity = Vector3.ZERO
-			if t >= 0.55:
+			if t >= (1.1 if variant == "stag" else 0.55):
 				_set_state("chase")
 		"hurt":
 			velocity = knock
@@ -82,11 +122,17 @@ func _physics_process(delta: float) -> void:
 		"staggered":
 			velocity = Vector3.ZERO
 			_visual.rotation.z = sin(t * 9.0) * 0.15
-			if t >= STAGGER_TIME:
+			if hp > 0.0 and t >= stagger_time:
 				poise = max_poise
 				_visual.rotation.z = 0.0
 				_set_state("chase")
 		"spared":
+			if variant == "stag":
+				velocity = Vector3.ZERO
+				if t >= 2.5:
+					queue_free()
+				_update_look()
+				return
 			if is_instance_valid(target):
 				var away := global_position - target.global_position
 				away.y = 0.0
@@ -125,10 +171,14 @@ func _chase() -> void:
 		# Simple steering: if we're pressed against something, slide around it.
 		if _stuck_time > 0.25:
 			dir = (dir + dir.cross(Vector3.UP) * _steer_side * 1.5).normalized()
-		velocity = dir * SPEED
+		velocity = dir * speed
 	else:
 		velocity = Vector3.ZERO
-	if attack_cd <= 0.0 and dist <= 2.2:
+	if variant == "stag" and charge_cd <= 0.0 and dist > 4.0 and dist < 14.0:
+		_charge_hit = false
+		_set_state("charge_windup")
+		return
+	if attack_cd <= 0.0 and dist <= strike_range + 0.2:
 		_set_state("windup")
 
 
@@ -137,8 +187,8 @@ func _strike() -> void:
 		var to := target.global_position - global_position
 		to.y = 0.0
 		var fwd := Vector3(-sin(_visual.rotation.y), 0, -cos(_visual.rotation.y))
-		if to.length() <= STRIKE_RANGE and rad_to_deg(fwd.angle_to(to.normalized())) <= STRIKE_ARC * 0.5:
-			last_result = target.receive_hit(self, DAMAGE)
+		if to.length() <= strike_range and rad_to_deg(fwd.angle_to(to.normalized())) <= STRIKE_ARC * 0.5:
+			last_result = target.receive_hit(self, damage)
 		else:
 			last_result = "missed"
 	attack_cd = randf_range(1.2, 2.0)
@@ -162,8 +212,8 @@ func _target_ok() -> bool:
 func _update_look() -> void:
 	var glow := Color(0.45, 0.12, 0.4)
 	var energy := 0.35
-	if state == "windup":
-		var r := clampf(t / WINDUP, 0.0, 1.0)
+	if state in ["windup", "charge_windup"]:
+		var r := clampf(t / (windup if state == "windup" else 0.95), 0.0, 1.0)
 		glow = Color(1.0, 0.45, 0.12)
 		energy = 0.4 + 2.6 * r
 	elif state == "staggered":
@@ -176,7 +226,7 @@ func _update_look() -> void:
 	_mat.set_shader_parameter("glow_energy", energy)
 	var fade := 1.0
 	if state == "spared":
-		fade = clampf(1.0 - t / 1.5, 0.0, 1.0)
+		fade = clampf(1.0 - t / (2.5 if variant == "stag" else 1.5), 0.0, 1.0)
 	elif state == "dying":
 		fade = clampf(1.0 - t / 0.7, 0.0, 1.0)
 	_mat.set_shader_parameter("fade", fade)
@@ -213,6 +263,17 @@ func take_hit(damage: float, poise_damage: float, source: Node3D) -> void:
 	hp -= damage
 	_flash = 1.0
 	_sparks()
+	if variant == "stag":
+		if not _summoned and hp <= max_hp * 0.5:
+			_summoned = true
+			summon.emit(global_position)
+		if hp <= 0.0:
+			# The Stag doesn't die to the blade: it kneels, and the Keeper decides.
+			hp = 0.0
+			stagger()
+			return
+		if state in ["charging", "charge_windup"] and poise_damage < 25.0:
+			return
 	if hp <= 0.0:
 		_die("killed")
 		return
@@ -250,6 +311,9 @@ func is_staggered() -> bool:
 func finish(how: String, player: Node) -> void:
 	if not is_staggered():
 		return
+	if variant == "stag":
+		_finish_stag(how, player)
+		return
 	if how == "spare":
 		WorldState.change_resonance(2)
 		WorldState.add_counter("shades_spared")
@@ -274,6 +338,29 @@ func finish(how: String, player: Node) -> void:
 		_die("consumed")
 
 
+func _finish_stag(how: String, player: Node) -> void:
+	if hp > 0.0:
+		# Only a kneeling Stag can be decided; before that, a stagger is just an opening.
+		return
+	if how == "spare":
+		Sfx.play("spare")
+		if player and player.has_method("play_anim"):
+			player.play_anim("spare", 0.8)
+		_set_state("spared")
+		remove_from_group("enemy")
+		_shape.set_deferred("disabled", true)
+	else:
+		Sfx.play("consume")
+		if player:
+			player.heal(100.0)
+			player.ember = 100.0
+			if player.has_method("play_anim"):
+				player.play_anim("consume", 0.9)
+		_die("consumed")
+		return
+	defeated.emit(self, how)
+
+
 func _die(how: String) -> void:
 	_set_state("dying")
 	remove_from_group("enemy")
@@ -286,7 +373,11 @@ func _set_state(s: String) -> void:
 	t = 0.0
 	match s:
 		"windup":
-			_model.play("scratch", WINDUP + 0.6)
+			_model.play("scratch", windup + 0.6)
+		"charge_windup":
+			_model.play("stagger", 0.95)
+		"charging":
+			_model.play("walk", 0.4)
 		"hurt":
 			_model.play("hit", 0.3)
 		"staggered":

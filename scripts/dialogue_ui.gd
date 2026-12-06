@@ -36,6 +36,7 @@ const PORTRAITS := {
 func _ready() -> void:
 	layer = 10
 	conversations = WorldState.load_json(DATA_PATH)
+	conversations.merge(WorldState.load_json("res://data/dialogue/act1.json"))
 	_build()
 	_panel.visible = false
 

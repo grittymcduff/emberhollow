@@ -59,6 +59,7 @@ static func keeper() -> Node3D:
 		bronze.albedo_color = Color(0.95, 0.72, 0.42)
 		bronze.roughness = 0.22
 		mi.material_override = bronze
+	m.set_meta("sword", sword)
 	return m
 
 
@@ -127,6 +128,85 @@ static func shade() -> Node3D:
 		},
 	})
 	m.set_meta("shade_material", sm)
+	return m
+
+
+## The Hollow Stag: a towering shade crowned with ember-lit antlers.
+static func stag() -> Node3D:
+	var m := shade()
+	m.scale = Vector3.ONE * 1.85
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "Head"
+	m.skeleton.add_child(ba)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.12, 0.08, 0.1)
+	mat.emission_enabled = true
+	mat.emission = Color(0.85, 0.35, 0.9)
+	mat.emission_energy_multiplier = 0.6
+	for side in [-1.0, 1.0]:
+		var beam := _antler_piece(mat, 0.035, 0.42)
+		beam.position = Vector3(0.08 * side, 0.2, 0.0)
+		beam.rotation = Vector3(0.2, 0, -0.55 * side)
+		ba.add_child(beam)
+		for k in 3:
+			var tine := _antler_piece(mat, 0.022, 0.2 - k * 0.03)
+			tine.position = Vector3(0, 0.12 + k * 0.1, 0)
+			tine.rotation = Vector3(-0.5, 0, 0.7 * side * (1.0 if k % 2 == 0 else -0.6))
+			beam.add_child(tine)
+	m.set_meta("antlers", ba)
+	return m
+
+
+static func _antler_piece(mat: Material, r: float, h: float) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = r * 0.5
+	mesh.bottom_radius = r
+	mesh.height = h
+	mesh.radial_segments = 5
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	# Cylinder grows from its middle: shift it so it sprouts from its base.
+	var holder := MeshInstance3D.new()
+	holder.add_child(mi)
+	mi.position.y = h * 0.5
+	return holder
+
+
+## Wren, Thistlewick's herbalist.
+static func wren() -> Node3D:
+	var m := CharacterModel.new()
+	m.setup({
+		"body": "female",
+		"outfit": "Female_Ranger",
+		"hair": ["Hair_Long", "Eyebrows_Female"],
+		"tint": {"Hair": Color(0.55, 0.3, 0.18), "Ranger": Color(0.7, 0.85, 0.6)},
+		"clips": {"idle": ["Idle_FoldArms", 1.0]},
+	})
+	return m
+
+
+## Pip, Wren's younger brother, lost in Mossreach.
+static func pip() -> Node3D:
+	var m := CharacterModel.new()
+	m.setup({
+		"outfit": "Male_Peasant",
+		"hair": ["Hair_SimpleParted", "Eyebrows_Regular"],
+		"tint": {"Hair": Color(0.55, 0.3, 0.18), "Peasant_Body": Color(0.5, 0.6, 0.45)},
+		"clips": {"idle": ["Idle_Shield", 0.7]},
+	})
+	return m
+
+
+## Bram, Emberhollow's smith.
+static func bram() -> Node3D:
+	var m := CharacterModel.new()
+	m.setup({
+		"outfit": "Male_Peasant",
+		"hair": ["Hair_Beard", "Hair_Buzzed", "Eyebrows_Regular"],
+		"tint": {"Hair": Color(0.3, 0.2, 0.15), "Peasant_Body": Color(0.45, 0.35, 0.3)},
+		"clips": {"idle": ["Idle_FoldArms", 0.8]},
+	})
 	return m
 
 

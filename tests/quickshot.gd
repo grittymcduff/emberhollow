@@ -3,6 +3,15 @@ extends Node
 func run(main) -> void:
 	main.start_new_game()
 	main.player.global_position = Vector3(float(OS.get_environment("QX")) if OS.get_environment("QX") != "" else 0.0, 0, float(OS.get_environment("QZ")) if OS.get_environment("QZ") != "" else 9.0)
+	if OS.get_environment("QREGION") == "mossreach":
+		main.debug_skip_prologue("ember")
+		main.act1.region = "mossreach"
+		main.act1._reset_visit()
+		main.set_region_mood("mossreach")
+		main.player.global_position = main.act1.Mossreach.ORIGIN + Vector3(float(OS.get_environment("QX")), 0, float(OS.get_environment("QZ")))
+		if OS.get_environment("QBOSS") != "":
+			main.act1._start_boss()
+		main._snap_camera()
 	await get_tree().create_timer(1.5).timeout
 	if OS.get_environment("QTALK") != "":
 		main.dialogue.start(OS.get_environment("QTALK"))

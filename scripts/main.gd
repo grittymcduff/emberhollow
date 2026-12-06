@@ -11,6 +11,7 @@ const HudScript := preload("res://scripts/hud.gd")
 const DialogueScript := preload("res://scripts/dialogue_ui.gd")
 const ConsoleScript := preload("res://scripts/debug_console.gd")
 const TouchScript := preload("res://scripts/touch_controls.gd")
+const Act1Script := preload("res://scripts/act1.gd")
 const World := preload("res://scripts/world/emberhollow_world.gd")
 const Looks := preload("res://scripts/world/looks.gd")
 
@@ -39,6 +40,7 @@ var hud
 var dialogue
 var console
 var touch
+var act1
 var rowan: Node3D
 var tilde: Node3D
 var bedroll: Node3D
@@ -95,6 +97,9 @@ func _ready() -> void:
 	touch = TouchScript.new()
 	touch.main = self
 	add_child(touch)
+	act1 = Act1Script.new()
+	add_child(act1)
+	act1.setup(self)
 	hud.set_touch_mode(touch.enabled)
 	hud.style_pressed.connect(cycle_style)
 	var cfg := ConfigFile.new()
@@ -213,7 +218,7 @@ var _cutaway_hidden := false
 
 
 func _update_cutaway() -> void:
-	var hide: bool = style == "hd2d" and not hud.is_title_visible() and camera.global_position.z > south_gate.z + 1.6 \
+	var hide: bool = style == "hd2d" and not hud.is_title_visible() and act1.region == "village" and camera.global_position.z > south_gate.z + 1.6 \
 		and player.global_position.z < camera.global_position.z - 2.0 \
 		and not (dialogue.active and dialogue.current_conversation == "south_gate")
 	if hide == _cutaway_hidden:
@@ -366,6 +371,32 @@ func _apply_fade(on: bool) -> void:
 		_set_slot(i, 3 if on else 2)
 
 
+## Mood per region: Mossreach is dim and green under the canopy.
+var _mood_default := {}
+
+
+func set_region_mood(r: String) -> void:
+	var we: WorldEnvironment = find_children("*", "WorldEnvironment", true, false)[0]
+	var env := we.environment
+	if _mood_default.is_empty():
+		_mood_default = {"fog": env.fog_light_color, "density": env.fog_density, "ambient": env.ambient_light_color,
+			"ambient_e": env.ambient_light_energy, "sun": sun.light_energy, "sun_c": sun.light_color}
+	if r == "mossreach":
+		env.fog_light_color = Color(0.2, 0.3, 0.26)
+		env.fog_density = 0.016
+		env.ambient_light_color = Color(0.32, 0.42, 0.4)
+		env.ambient_light_energy = 0.55
+		sun.light_energy = 0.6
+		sun.light_color = Color(0.95, 0.8, 0.6)
+	else:
+		env.fog_light_color = _mood_default["fog"]
+		env.fog_density = _mood_default["density"]
+		env.ambient_light_color = _mood_default["ambient"]
+		env.ambient_light_energy = _mood_default["ambient_e"]
+		sun.light_energy = _mood_default["sun"]
+		sun.light_color = _mood_default["sun_c"]
+
+
 func cycle_style() -> void:
 	set_style(STYLES[(STYLES.find(style) + 1) % STYLES.size()])
 
@@ -411,10 +442,12 @@ func _register_interactables() -> void:
 		{"node": bedroll, "radius": 2.2, "prompt": "Go home and sleep (saves the game)",
 			"when": func(): return stage in ["sleep", "act1"], "do": func(): sleep()},
 		{"node": _gate_marker(), "radius": 3.2, "prompt": "Look at the South Road",
-			"when": func(): return true, "do": func(): dialogue.start("south_gate")},
+			"when": func(): return act1.region == "village",
+			"do": func(): dialogue.start("south_gate_act1" if stage == "act1" else "south_gate")},
 		{"node": tilde, "radius": 2.8, "prompt": "Talk to Old Tilde",
 			"when": func(): return stage == "act1", "do": func(): dialogue.start("tilde_day2")},
 	]
+	interactables.append_array(act1.interactables())
 
 
 # --- Game flow ----------------------------------------------------------------------
@@ -454,6 +487,7 @@ func _restore_act1() -> void:
 		fox.global_position = RESPAWN_POS + Vector3(1.5, 0, 1.0)
 	tilde.visible = true
 	hud.set_day(WorldState.day)
+	act1.apply_gear()
 	_set_stage("act1")
 
 
@@ -478,8 +512,7 @@ func _set_stage_text(s: String) -> void:
 		"sleep":
 			hud.set_objective("Go home to the Keeper's Cottage, west of the Hearth, and sleep. Sleeping saves your game.")
 		"act1":
-			hud.set_objective("Day %d. Talk to Old Tilde by her garden, spar with the shade at the woods, or go home to sleep." % WorldState.day)
-			hud.set_hint("End of the prologue slice.\nTry the debug console (` or F1) to flip your Resonance and talk to Tilde again.")
+			hud.set_objective(act1.objective_text())
 
 
 const TOUCH_HINTS := {
@@ -487,7 +520,7 @@ const TOUCH_HINTS := {
 	"defend": "Attack to strike (tap again to chain). Heavy breaks a shade's guard.\nParry the moment a shade glows orange. Dodge to dash.\nA staggered shade glows blue: tap Spare or Consume.",
 	"fox": "Follow the whimpering north, past the training dummies.",
 	"sleep": "Walk to the Keeper's Cottage door, west of the Hearth, and tap Sleep.",
-	"act1": "End of the prologue slice. Talk to Tilde, spar with the shade, or sleep.",
+	"act1": "Walk to the south gate and tap Talk to set out. Your sword gets stronger at Bram's smithy.",
 }
 
 
@@ -503,6 +536,8 @@ func _on_world_event(id: String) -> void:
 		"fox_chosen":
 			fox.become_wisp(str(WorldState.get_flag("wisp_form", "ember")), player)
 			_set_stage("sleep")
+		_:
+			act1.on_event(id)
 
 
 func _rowan_passes() -> void:
@@ -573,12 +608,14 @@ func sleep() -> void:
 	Sfx.play("door")
 	await hud.fade_out()
 	var letters: Array = WorldState.advance_day()
+	WorldState.set_flag("outed_today", false)
 	player.respawn(bedroll.global_position + Vector3(1.4, 0, 0))  # step back out of the front door
 	if fox.mode == "follow":
 		fox.global_position = player.global_position + Vector3(1.1, 0, 1.0)
 	tilde.visible = true
 	hud.set_day(WorldState.day)
 	_set_stage("act1")
+	act1.apply_gear()
 	var saved: bool = WorldState.save_game()
 	await hud.fade_in()
 	if first_night:
@@ -589,6 +626,9 @@ func sleep() -> void:
 
 
 func _on_player_died() -> void:
+	if act1.region != "village":
+		act1.on_player_died()
+		return
 	busy = true
 	hud.toast("The Hearth pulls you back...")
 	await hud.fade_out(0.8)
@@ -647,7 +687,7 @@ func _process(delta: float) -> void:
 		touch.set_context("", false)
 		return
 	_handle_prompts()
-	if stage == "act1":
+	if stage == "act1" and act1.region == "village":
 		_tick_training(delta)
 
 
@@ -714,7 +754,8 @@ func _update_camera(delta: float) -> void:
 		return
 	# Near the south gate the camera rises and never passes the gate, so the
 	# gate can't come between it and the Keeper.
-	var g := smoothstep(13.5, 19.5, player.global_position.z)
+	var in_village: bool = act1 == null or act1.region == "village"
+	var g := smoothstep(13.5, 19.5, player.global_position.z) if in_village else 0.0
 	var hd := style == "hd2d"
 	camera.fov = lerpf(camera.fov, HD2D_FOV if hd else 55.0, minf(1.0, 4.0 * delta))
 	var base_off: Vector3 = HD2D_CAMERA_OFFSET if hd else CAMERA_OFFSET
@@ -724,7 +765,7 @@ func _update_camera(delta: float) -> void:
 	var look: Vector3 = base_look.lerp(Vector3(0, 0.8, -3.0) if hd else GATE_CAMERA_LOOK, g)
 	var head: Vector3 = player.global_position + Vector3(0, 1.6, 0)
 	var want: Vector3 = player.global_position + offset
-	if not hd:
+	if not hd and in_village:
 		want.z = minf(want.z, south_gate.z - 0.9)
 	# The high HD-2D camera looks over the rooftops, so it doesn't dodge walls.
 	var goal: Vector3 = want if hd else _camera_clear(head, want)

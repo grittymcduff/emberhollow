@@ -274,7 +274,7 @@ func _do_hit(a: Dictionary) -> int:
 			continue
 		if dist > 0.6 and rad_to_deg(facing.angle_to(to.normalized())) > float(a["arc"]) * 0.5:
 			continue
-		e.take_hit(float(a["damage"]), float(a["poise"]), self)
+		e.take_hit(float(a["damage"]) * damage_mult(), float(a["poise"]), self)
 		hits += 1
 	if hits > 0:
 		ember = minf(100.0, ember + 6.0 * hits)
@@ -363,6 +363,28 @@ func nearest_enemy(radius: float) -> Node3D:
 
 func set_difficulty(mode: String) -> void:
 	parry_window = float(PARRY_FRAMES.get(mode, 10.0)) / 60.0
+
+
+## Reforged sword (+30% per level) and the Stag's Hollow Fang (+25%).
+func damage_mult() -> float:
+	var m := 1.0 + 0.3 * WorldState.counter("sword_level")
+	if WorldState.has_unlock("hollow_fang"):
+		m *= 1.25
+	return m
+
+
+## The blade glows once reforged: ember-gold, or violet with the Hollow Fang.
+func sword_glow(level: int, fang: bool) -> void:
+	var sword: Node = model.get_meta("sword", null)
+	if sword == null:
+		return
+	for mi in sword.find_children("*", "MeshInstance3D", true, false):
+		var m := mi.material_override as StandardMaterial3D
+		if m == null:
+			continue
+		m.emission_enabled = level > 0 or fang
+		m.emission = Color(0.7, 0.35, 1.0) if fang else Color(1.0, 0.55, 0.2)
+		m.emission_energy_multiplier = 0.5 + 0.6 * level
 
 
 func heal(amount: float) -> void:

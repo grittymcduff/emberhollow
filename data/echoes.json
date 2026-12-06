@@ -3,26 +3,63 @@
 		"from": "Old Tilde",
 		"subject": "About your fox",
 		"body": "Saw you carry that little shade-fox through the frost last night. Never seen one glow like that. Rowan would have liked you. Come find me by the garden; I've a spare scarf.",
-		"effects": ["rep village +3"]
+		"effects": [
+			"rep village +3"
+		]
 	},
 	"letter_tilde_wary": {
 		"from": "(unsigned)",
 		"subject": "Your fox",
 		"body": "Your fox doesn't glow. It watches. I know what the Hearth can take if you let it, Keeper. Come find me by the garden when you're ready to talk.",
-		"effects": ["rep village -2"]
+		"effects": [
+			"rep village -2"
+		]
 	},
 	"note_spared_shades": {
-		"conditions": ["counter shades_spared >= 1"],
+		"conditions": [
+			"counter shades_spared >= 1"
+		],
 		"from": "No one you can see",
 		"subject": "A bundle on the doorstep",
 		"body": "Someone left a bundle of moonmoss on your doorstep. The tracks lead back to the woods: small, clawed and careful. (Wildfolk reputation up)",
-		"effects": ["rep wildfolk +5", "flag wildfolk_noticed true"]
+		"effects": [
+			"rep wildfolk +5",
+			"flag wildfolk_noticed true"
+		]
 	},
 	"note_consumed_shades": {
-		"conditions": ["counter shades_consumed >= 1"],
+		"conditions": [
+			"counter shades_consumed >= 1"
+		],
 		"from": "Bram, the smith",
 		"subject": "Forge trouble",
 		"body": "The forge burned violet all night and I couldn't put it out. Started right after the fighting. Thought you should know, Keeper.",
-		"effects": ["memory bram saw_violet_forge 2"]
+		"effects": [
+			"memory bram saw_violet_forge 2"
+		]
+	},
+	"letter_pip_thanks": {
+		"from": "Pip of Thistlewick",
+		"subject": "I made it home!",
+		"body": "Wren cried and then shouted at me and then cried again. She says I'm not allowed in the woods until I'm forty. Thank you for not leaving me there, Keeper.",
+		"effects": [
+			"rep village +3"
+		]
+	},
+	"letter_wren_spared": {
+		"from": "Wren of Thistlewick",
+		"subject": "The lanterns",
+		"body": "Every lantern in Thistlewick is lit, and they burn warmer than I remember. I don't know what you did. I think the woods do. Come by when you can; there's always moss-bread.",
+		"effects": [
+			"bond wren 3"
+		]
+	},
+	"letter_wren_consumed": {
+		"from": "Wren of Thistlewick",
+		"subject": "The lanterns",
+		"body": "The lanterns hold now. They burn violet, and they don't flicker at all. The children like it. The old folk won't look at them. Thank you, Keeper. I mean that. Mostly.",
+		"effects": [
+			"memory wren violet_lanterns 2"
+		]
 	}
 }
