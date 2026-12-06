@@ -20,6 +20,14 @@ const FOX_POS := Vector3(-1.5, 0, -17)
 const WOODS_EDGE := Vector3(0, 0, -16)
 const CAMERA_OFFSET := Vector3(0, 3.3, 7.2)
 const CAMERA_LOOK := Vector3(0, 2.3, -6.0)
+## HD-2D: high, far and narrow, like a diorama - more of the street on screen.
+const HD2D_CAMERA_OFFSET := Vector3(0, 7.6, 17.5)
+const HD2D_CAMERA_LOOK := Vector3(0, 1.0, -4.5)
+const HD2D_FOV := 27.0
+const HD2D_HEIGHT := 360  # world render height in pixels
+const STYLES := ["hd2d", "painterly", "plain"]
+const STYLE_NAMES := {"hd2d": "HD-2D pixel", "painterly": "Painterly", "plain": "Plain"}
+const SETTINGS_PATH := "user://settings.cfg"
 const GATE_CAMERA_OFFSET := Vector3(0, 4.6, 4.6)
 const GATE_CAMERA_LOOK := Vector3(0, 0.9, -1.8)
 const COMBAT_HINT := "J / left click: light attack (chain 3)\nK / right click: heavy (breaks poise)\nSpace: dodge     R: Ember Art\nL / Shift: parry right as a shade glows orange\nBreak a shade's poise (it glows blue), then\nE: Spare (+Light)   or   Q: Consume (+Dark, heals)"
@@ -74,6 +82,7 @@ func _ready() -> void:
 	petals = World.petals()
 	add_child(petals)
 	_build_post()
+	_build_hd2d()
 	fox = FoxScript.new()
 	add_child(fox)
 	hud = HudScript.new()
@@ -86,10 +95,11 @@ func _ready() -> void:
 	touch = TouchScript.new()
 	touch.main = self
 	add_child(touch)
-	if touch.is_mobile():
-		post.visible = false  # keep phones smooth; F2-equivalent toggle not needed on touch
-		get_viewport().scaling_3d_scale = 0.8
 	hud.set_touch_mode(touch.enabled)
+	hud.style_pressed.connect(cycle_style)
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	set_style(cfg.get_value("display", "style", "hd2d"), false)
 	WorldState.toast.connect(hud.toast)
 	WorldState.world_event.connect(_on_world_event)
 	WorldState.resonance_changed.connect(_on_resonance_changed)
@@ -127,10 +137,95 @@ func _build_post() -> void:
 	layer.add_child(post)
 
 
+## HD-2D presentation: the 3D world renders into a small SubViewport that
+## shares this scene's World3D, and is shown full-screen as crisp pixels by
+## hd2d.gdshader (tilt-shift, bloom, grade). The main viewport stops drawing
+## 3D itself, so the expensive full-resolution pass disappears.
+var style := "hd2d"
+var pix_vp: SubViewport
+var pix_cam: Camera3D
+var pix_layer: CanvasLayer
+
+
+func _build_hd2d() -> void:
+	pix_vp = SubViewport.new()
+	pix_vp.world_3d = get_viewport().find_world_3d()
+	pix_vp.msaa_3d = Viewport.MSAA_DISABLED
+	pix_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(pix_vp)
+	pix_cam = Camera3D.new()
+	pix_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	pix_vp.add_child(pix_cam)
+	pix_cam.current = true
+	pix_layer = CanvasLayer.new()
+	pix_layer.layer = -10
+	add_child(pix_layer)
+	var rect := TextureRect.new()
+	rect.texture = pix_vp.get_texture()
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_SCALE
+	rect.anchor_right = 1.0
+	rect.anchor_bottom = 1.0
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://assets/shaders/hd2d.gdshader")
+	rect.material = sm
+	pix_layer.add_child(rect)
+	get_viewport().size_changed.connect(_resize_hd2d)
+	_resize_hd2d()
+
+
+func _resize_hd2d() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var aspect := vs.x / maxf(vs.y, 1.0)
+	pix_vp.size = Vector2i(int(round(HD2D_HEIGHT * aspect)), HD2D_HEIGHT)
+
+
+func set_style(s: String, announce := true) -> void:
+	if not s in STYLES:
+		s = "hd2d"
+	style = s
+	var pixel := s == "hd2d"
+	get_viewport().disable_3d = pixel
+	pix_layer.visible = pixel
+	pix_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if pixel else SubViewport.UPDATE_DISABLED
+	post.visible = s == "painterly" and not touch.is_mobile()
+	get_viewport().scaling_3d_scale = 0.8 if touch.is_mobile() and not pixel else 1.0
+	if not hud.is_title_visible():
+		camera.fov = HD2D_FOV if pixel else 55.0
+	hud.set_style_name(STYLE_NAMES[s])
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("display", "style", s)
+	cfg.save(SETTINGS_PATH)
+	if announce:
+		hud.toast("Visual style: " + STYLE_NAMES[s])
+
+
+## Like a diorama: scenery between the high camera and the Keeper (the gate's
+## arch, the trees along the South Road) is hidden while the camera is past it.
+var _cutaway_hidden := false
+
+
+func _update_cutaway() -> void:
+	var hide: bool = style == "hd2d" and not hud.is_title_visible() and camera.global_position.z > south_gate.z + 1.6 \
+		and player.global_position.z < camera.global_position.z - 2.0 \
+		and not (dialogue.active and dialogue.current_conversation == "south_gate")
+	if hide == _cutaway_hidden:
+		return
+	_cutaway_hidden = hide
+	for n in get_tree().get_nodes_in_group("cutaway"):
+		n.visible = not hide
+
+
+func cycle_style() -> void:
+	set_style(STYLES[(STYLES.find(style) + 1) % STYLES.size()])
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F2:
-		post.visible = not post.visible
-		hud.toast("Painterly filter " + ("on" if post.visible else "off"))
+		cycle_style()
 
 
 func _npc(model: Node3D, pos: Vector3, npc_name: String, facing: float) -> Node3D:
@@ -389,6 +484,10 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if style == "hd2d":
+		pix_cam.global_transform = camera.get_global_transform_interpolated()
+		pix_cam.fov = camera.fov
+	_update_cutaway()
 	# A slow, gentle flicker: fast flicker made shadows and the painterly filter shimmer.
 	hearth_light.light_energy = hearth_base * (0.95 + 0.035 * sin(_time * 2.3) + 0.015 * sin(_time * 5.1))
 	hearth_flame.scale = Vector3.ONE * (0.9 + 0.1 * hearth_base + 0.02 * sin(_time * 3.0))
@@ -468,12 +567,19 @@ func _update_camera(delta: float) -> void:
 	# Near the south gate the camera rises and never passes the gate, so the
 	# gate can't come between it and the Keeper.
 	var g := smoothstep(13.5, 19.5, player.global_position.z)
-	var offset: Vector3 = CAMERA_OFFSET.lerp(GATE_CAMERA_OFFSET, g)
-	var look: Vector3 = CAMERA_LOOK.lerp(GATE_CAMERA_LOOK, g)
+	var hd := style == "hd2d"
+	camera.fov = lerpf(camera.fov, HD2D_FOV if hd else 55.0, minf(1.0, 4.0 * delta))
+	var base_off: Vector3 = HD2D_CAMERA_OFFSET if hd else CAMERA_OFFSET
+	var base_look: Vector3 = HD2D_CAMERA_LOOK if hd else CAMERA_LOOK
+	# HD-2D rises over the gate instead (it has no collision to fight).
+	var offset: Vector3 = base_off.lerp(Vector3(0, 10.5, 13.0) if hd else GATE_CAMERA_OFFSET, g)
+	var look: Vector3 = base_look.lerp(Vector3(0, 0.8, -3.0) if hd else GATE_CAMERA_LOOK, g)
 	var head: Vector3 = player.global_position + Vector3(0, 1.6, 0)
 	var want: Vector3 = player.global_position + offset
-	want.z = minf(want.z, south_gate.z - 0.9)
-	var goal: Vector3 = _camera_clear(head, want)
+	if not hd:
+		want.z = minf(want.z, south_gate.z - 0.9)
+	# The high HD-2D camera looks over the rooftops, so it doesn't dodge walls.
+	var goal: Vector3 = want if hd else _camera_clear(head, want)
 	if goal.distance_to(head) < camera.global_position.distance_to(head) - 0.05:
 		camera.global_position = goal  # pull in at once when something is in the way
 	else:
@@ -498,8 +604,10 @@ func _camera_clear(from: Vector3, to: Vector3) -> Vector3:
 
 
 func _snap_camera() -> void:
-	camera.global_position = player.global_position + CAMERA_OFFSET
-	camera.look_at(player.global_position + CAMERA_LOOK, Vector3.UP)
+	var hd := style == "hd2d"
+	camera.fov = HD2D_FOV if hd else 55.0
+	camera.global_position = player.global_position + (HD2D_CAMERA_OFFSET if hd else CAMERA_OFFSET)
+	camera.look_at(player.global_position + (HD2D_CAMERA_LOOK if hd else CAMERA_LOOK), Vector3.UP)
 	petals.global_position = player.global_position + Vector3(0, 5.5, -3)
 
 

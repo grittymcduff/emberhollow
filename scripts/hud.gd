@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal new_game_pressed
 signal continue_pressed
+signal style_pressed
 
 const UI := preload("res://scripts/ui_style.gd")
 
@@ -19,6 +20,7 @@ var _prompt: Label
 var _toasts: VBoxContainer
 var _title: Control
 var _continue_btn: Button
+var _style_btn: Button
 var _new_btn: Button
 var _card: Control
 var _card_title: Label
@@ -215,11 +217,16 @@ func _build_title() -> void:
 	_continue_btn.custom_minimum_size = Vector2(0, 44)
 	_continue_btn.pressed.connect(func(): continue_pressed.emit())
 	v.add_child(_continue_btn)
+	_style_btn = Button.new()
+	_style_btn.text = "Style: HD-2D pixel"
+	_style_btn.custom_minimum_size = Vector2(0, 40)
+	_style_btn.pressed.connect(func(): style_pressed.emit())
+	v.add_child(_style_btn)
 	_controls_label = UI.label(
 		"WASD / left stick: move     E: talk, spare     Q: consume\n" +
 		"J or left click: light attack     K or right click: heavy\n" +
 		"Space: dodge     L or Shift: parry (when a shade glows orange)\n" +
-		"R: Ember Art     F2: painterly filter     ` or F1: debug console", 15, Color(0.85, 0.83, 0.78))
+		"R: Ember Art     F2: visual style     ` or F1: debug console", 15, Color(0.85, 0.83, 0.78))
 	_controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_controls_label)
@@ -230,6 +237,10 @@ func _build_title() -> void:
 func _set_game_ui(on: bool) -> void:
 	for c in [_hp.get_parent(), _meter.get_parent(), _objective, _hint, _prompt, _toasts]:
 		c.visible = on
+
+
+func set_style_name(n: String) -> void:
+	_style_btn.text = "Style: " + n
 
 
 func show_title(has_save: bool) -> void:

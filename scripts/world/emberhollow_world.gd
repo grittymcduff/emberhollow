@@ -23,6 +23,7 @@ static func build(main: Node3D) -> void:
 	_hearth(main)
 	_houses(main)
 	_props(main)
+	_dressing(main)
 	_trees(main)
 	_leaf_litter(main)
 	if not ResourceLoader.exists(SKY_ART):
@@ -346,6 +347,190 @@ static func _props(main: Node3D) -> void:
 		_shrub(main, rng, spot)
 
 
+# --- Set dressing: bunting, flowers, market, grass ----------------------------------
+# Dense, small-scale detail is what makes the HD-2D diorama read. Everything
+# repeated is batched into a few MultiMeshes so the web build stays light.
+
+const FLOWER_COLORS := [Color(0.95, 0.72, 0.2), Color(0.92, 0.42, 0.16), Color(0.72, 0.18, 0.3),
+	Color(0.58, 0.3, 0.62), Color(0.96, 0.9, 0.78), Color(0.98, 0.55, 0.6)]
+const BUNTING_COLORS := [Color(0.78, 0.14, 0.16), Color(0.93, 0.7, 0.2), Color(0.45, 0.22, 0.52),
+	Color(0.2, 0.5, 0.42), Color(0.95, 0.88, 0.72)]
+
+static var _flowers: Array = []   # [Transform3D, Color]
+static var _leaves: Array = []
+static var _tufts: Array = []
+static var _flags: Array = []
+
+
+static func _dressing(main: Node3D) -> void:
+	_flowers.clear(); _leaves.clear(); _tufts.clear(); _flags.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	# Bunting strung across the street and the plaza.
+	for b in [[Vector3(-6.15, 4.0, 15.6), Vector3(6.15, 4.1, 13.4)], [Vector3(-6.15, 2.95, 8.8), Vector3(6.15, 4.0, 10.6)],
+			[Vector3(-7.45, 4.4, 2.2), Vector3(6.15, 4.2, 7.6)], [Vector3(-7.45, 4.6, -2.6), Vector3(7.45, 2.95, 2.4)],
+			[Vector3(-6.4, 4.3, -8.45), Vector3(6.4, 4.3, -8.95)]]:
+		_bunting(main, rng, b[0], b[1])
+	# Planter boxes under ground-floor windows.
+	for pl in [[Vector3(-5.95, 0, 18.0), PI * 0.5], [Vector3(-5.95, 0, 11.0), PI * 0.5], [Vector3(5.95, 0, 15.0), PI * 0.5],
+			[Vector3(5.95, 0, 8.0), PI * 0.5], [Vector3(-7.25, 0, 1.6), PI * 0.5], [Vector3(-8.5, 0, -8.25), 0.0],
+			[Vector3(6.5, 0, -8.75), 0.0]]:
+		_planter(main, rng, pl[0], pl[1])
+	# Flower beds on the plaza corners and along the lane.
+	for bed in [Vector3(-4.3, 0, -5.4), Vector3(-3.7, 0, 4.6), Vector3(3.9, 0, 4.9), Vector3(-2.8, 0, -9.6),
+			Vector3(2.6, 0, -10.2), Vector3(-4.2, 0, 16.6), Vector3(4.1, 0, 18.2)]:
+		_flower_bed(rng, bed, rng.randf_range(0.7, 1.0), 70)
+	# A little market: a cart of produce, crates, sacks and a cloth-topped table.
+	VB.prop(main, "Stall_Cart_Empty", Vector3(-4.7, 0, -3.2), PI * 0.62, 1.0, 0.9)
+	for c in [["FarmCrate_Apple", Vector3(-3.6, 0, -2.3), 0.3], ["FarmCrate_Carrot", Vector3(-3.4, 0, -3.2), -0.2],
+			["Barrel_Apples", Vector3(4.0, 0, -5.6), 0.0], ["FarmCrate_Empty", Vector3(4.3, 0, -3.6), 0.6],
+			["Bag", Vector3(3.7, 0, -4.5), 1.0], ["Vase_4", Vector3(-5.3, 0, -1.9), 0.0], ["Bag", Vector3(-6.0, 0, -4.1), 2.0],
+			["Bucket_Metal", Vector3(5.0, 0, 7.0), 0.0], ["Barrel_Holder", Vector3(-5.6, 0, 6.8), PI * 0.5]]:
+		VB.prop(main, c[0], c[1], c[2], 1.0, 0.35)
+	var table := VB.prop(main, "Table_Large", Vector3(2.9, 0, -7.4), 0.1, 1.0, 0.8)
+	var cloth := G.box(Vector3(2.1, 0.04, 1.15), G.mat(Color(0.93, 0.88, 0.8)))
+	cloth.position = Vector3(0, 0.83, 0)
+	table.add_child(cloth)
+	for k in 3:
+		VB.prop(main, "FarmCrate_Apple" if k != 1 else "FarmCrate_Carrot", Vector3(2.2 + k * 0.7, 0.86, -7.35), 0.1 + k * 0.2, 0.6)
+	# Grass tufts along house bases, fences and the plaza edges.
+	for i in 420:
+		var side := -1.0 if rng.randf() < 0.5 else 1.0
+		var p: Vector3
+		match i % 3:
+			0: p = Vector3(side * rng.randf_range(5.6, 6.1), 0, rng.randf_range(-8.0, 21.0))
+			1: p = Vector3(side * rng.randf_range(7.0, 21.5), 0, rng.randf_range(-15.0, 21.5))
+			_: p = Vector3(rng.randf_range(-21.5, 21.5), 0, rng.randf_range(-15.5, -12.0))
+		_tufts.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 1.3)), p))
+	_flush_dressing(main)
+
+
+static func _bunting(main: Node3D, rng: RandomNumberGenerator, a: Vector3, b: Vector3) -> void:
+	var length := a.distance_to(b)
+	var sag := 0.08 * length
+	var n := int(length / 0.55)
+	var rope_mat := G.mat(Color(0.3, 0.2, 0.14))
+	var prev := a
+	for i in n + 1:
+		var t := float(i) / n
+		var p := a.lerp(b, t) - Vector3(0, sag * 4.0 * t * (1.0 - t), 0)
+		if i > 0:
+			var seg := G.box(Vector3(0.025, 0.025, prev.distance_to(p) + 0.02), rope_mat)
+			main.add_child(seg)
+			seg.look_at_from_position((prev + p) * 0.5, p, Vector3.UP)
+			if i < n:
+				var dir := (p - prev).normalized()
+				_flags.append([Transform3D(Basis.looking_at(Vector3.UP.cross(dir).normalized(), Vector3.UP), p), BUNTING_COLORS[i % BUNTING_COLORS.size()]])
+		prev = p
+
+
+static func _planter(main: Node3D, rng: RandomNumberGenerator, pos: Vector3, rot: float) -> void:
+	var box := G.box(Vector3(1.5, 0.42, 0.5), G.mat(Color(0.36, 0.22, 0.13)))
+	box.position = pos + Vector3(0, 0.21, 0)
+	box.rotation.y = rot
+	main.add_child(box)
+	var along := Vector3(cos(rot), 0, -sin(rot))
+	for k in 28:
+		var t := rng.randf_range(-0.65, 0.65)
+		var p := pos + along * t + Vector3(0, 0.42 + rng.randf_range(0.0, 0.32), 0) + along.cross(Vector3.UP) * rng.randf_range(-0.16, 0.16)
+		_leaves.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(0.7, 1.2)), p - Vector3(0, 0.08, 0)))
+		_flowers.append([Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), p + Vector3(0, 0.06, 0)),
+			FLOWER_COLORS[rng.randi() % FLOWER_COLORS.size()]])
+
+
+static func _flower_bed(rng: RandomNumberGenerator, center: Vector3, radius: float, count: int) -> void:
+	var palette := [FLOWER_COLORS[rng.randi() % 6], FLOWER_COLORS[rng.randi() % 6], Color(0.96, 0.9, 0.78)]
+	for k in count:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * radius
+		var h := (1.0 - r / radius) * 0.35 + rng.randf_range(0.05, 0.2)
+		var p := center + Vector3(cos(a) * r, h, sin(a) * r)
+		_leaves.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(0.9, 1.5)), p - Vector3(0, 0.1, 0)))
+		if rng.randf() < 0.75:
+			_flowers.append([Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(0.8, 1.4)), p + Vector3(0, 0.05, 0)),
+				palette[rng.randi() % palette.size()]])
+
+
+static func _flush_dressing(main: Node3D) -> void:
+	# Flowers: tiny bright blossoms.
+	var fm := SphereMesh.new()
+	fm.radius = 0.075; fm.height = 0.12; fm.radial_segments = 6; fm.rings = 3
+	var fmat := StandardMaterial3D.new()
+	fmat.vertex_color_use_as_albedo = true
+	fmat.roughness = 0.9
+	fm.material = fmat
+	_multimesh(main, fm, _flowers, true)
+	# Leaves under the flowers.
+	var lm := SphereMesh.new()
+	lm.radius = 0.13; lm.height = 0.18; lm.radial_segments = 6; lm.rings = 3
+	lm.material = G.mat(Color(0.27, 0.36, 0.17))
+	var leaf_items := []
+	for t in _leaves:
+		leaf_items.append([t, Color.WHITE])
+	_multimesh(main, lm, leaf_items, false)
+	# Grass tufts: three crossed blades.
+	var tm := _tuft_mesh()
+	var tuft_items := []
+	for t in _tufts:
+		tuft_items.append([t, Color.WHITE])
+	_multimesh(main, tm, tuft_items, false)
+	# Bunting flags: small double-sided triangles.
+	var flag := ArrayMesh.new()
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.2, 0, 0), Vector3(0.2, 0, 0), Vector3(0, -0.42, 0)])
+	arr[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK])
+	flag.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var flag_mat := StandardMaterial3D.new()
+	flag_mat.vertex_color_use_as_albedo = true
+	flag_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	flag_mat.roughness = 1.0
+	flag.surface_set_material(0, flag_mat)
+	_multimesh(main, flag, _flags, true)
+
+
+static func _tuft_mesh() -> ArrayMesh:
+	var v := PackedVector3Array()
+	var c := PackedColorArray()
+	for k in 3:
+		var a := k * PI / 3.0
+		var d := Vector3(cos(a), 0, sin(a)) * 0.16
+		var top := Vector3(d.x * 0.6, 0.34, d.z * 0.6)
+		v.append_array([-d, d, top])
+		var base := Color(0.24, 0.32, 0.14)
+		c.append_array([base, base, Color(0.55, 0.6, 0.26)])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_COLOR] = c
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 1.0
+	m.surface_set_material(0, mat)
+	return m
+
+
+static func _multimesh(main: Node3D, mesh: Mesh, items: Array, colored: bool) -> void:
+	if items.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = colored
+	mm.mesh = mesh
+	mm.instance_count = items.size()
+	for i in items.size():
+		mm.set_instance_transform(i, items[i][0])
+		if colored:
+			mm.set_instance_color(i, items[i][1])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	main.add_child(mmi)
+
+
 static func _shrub(main: Node3D, rng: RandomNumberGenerator, pos: Vector3) -> void:
 	var root := Node3D.new()
 	main.add_child(root)
@@ -414,6 +599,8 @@ static func _leaf_ball(parent: Node3D, rng: RandomNumberGenerator, center: Vecto
 
 static func _tree(main: Node3D, rng: RandomNumberGenerator, pos: Vector3, s: float) -> void:
 	var trunk := G.static_cylinder(main, pos, 0.2 * s, 2.6 * s, G.mat(Color(0.2, 0.13, 0.11)))
+	if pos.z > 20.0:
+		trunk.add_to_group("cutaway")  # hidden when the HD-2D camera is south of it
 	var branch := G.cylinder(0.08 * s, 0.14 * s, 1.4 * s, G.mat(Color(0.2, 0.13, 0.11)))
 	branch.position = Vector3(0.35 * s, 2.6 * s, 0)
 	branch.rotation.z = -0.6
@@ -502,7 +689,10 @@ static func _south_gate(main: Node3D) -> void:
 		var cap := G.box(Vector3(0.6, 0.18, 0.6), dark)
 		cap.position.y = 4.7
 		post.add_child(cap)
-		_crimson_cloth(VB.prop(main, "Banner_2", Vector3(2.5 * side, 3.9, GATE_Z - 0.3), PI))
+		cap.add_to_group("cutaway")
+		var banner := VB.prop(main, "Banner_2", Vector3(2.5 * side, 3.9, GATE_Z - 0.3), PI)
+		_crimson_cloth(banner)
+		banner.add_to_group("cutaway")
 	var beam := G.box(Vector3(5.6, 0.4, 0.4), wood)
 	beam.position = Vector3(0, 4.15, GATE_Z)
 	main.add_child(beam)
@@ -518,6 +708,8 @@ static func _south_gate(main: Node3D) -> void:
 	title.position = Vector3(0, 3.55, GATE_Z - 0.31)
 	title.rotation.y = PI
 	main.add_child(title)
+	for n in [beam, name_board, title]:
+		n.add_to_group("cutaway")
 	# Two closed gate leaves, each two fence panels high, barred across the middle.
 	for side in [-1.0, 1.0]:
 		for row in 3:
