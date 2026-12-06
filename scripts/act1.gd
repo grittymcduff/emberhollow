@@ -159,10 +159,10 @@ func _process(_delta: float) -> void:
 	if not c1_active and not WorldState.get_flag("mr_c1") and p.z < 11.0:
 		c1_active = true
 		checkpoint = Vector3(0, 0, 14)
-		for off in [Vector3(-3, 0, -6), Vector3(3, 0, -6), Vector3(0, 0, -7.5)]:
-			var s = main.spawn_shade(Mossreach.at(Mossreach.C1 + off))
+		for spec in [[Vector3(-3, 0, -6), "mossnub"], [Vector3(3, 0, -6), "mossnub"], [Vector3(0, 0, -7.5), "shade"], [Vector3(1.5, 0, -8.5), "wisp"]]:
+			var s = main.spawn_shade(Mossreach.at(Mossreach.C1 + spec[0]), spec[1])
 			s.defeated.connect(_on_c1_shade)
-		main.hud.toast("Shades! Clear the clearing to open the thorns.")
+		main.hud.toast("Shade-touched creatures! Drive them off to open the thorns.")
 		update_objective()
 	if WorldState.get_flag("mr_c1") and p.z < -4.0:
 		checkpoint = Vector3(0, 0, -5)
@@ -210,7 +210,7 @@ func _kindle(b: Node3D) -> void:
 		_brazier_next = 0
 		Sfx.play("hurt")
 		main.hud.toast("The flames gutter out... and something stirs in the dark.")
-		main.spawn_shade(b.global_position + Vector3(0, 0, -2.5))
+		main.spawn_shade(b.global_position + Vector3(0, 0, -2.5), "thornslime")
 
 
 func _light(b: Node3D, on: bool) -> void:
@@ -257,8 +257,8 @@ func _start_boss() -> void:
 
 func _on_stag_summon(at: Vector3) -> void:
 	main.hud.toast("The Stag bellows, and shades answer.")
-	for off in [Vector3(-3, 0, 1.5), Vector3(3, 0, 1.5)]:
-		main.spawn_shade(at + off)
+	main.spawn_shade(at + Vector3(-3, 0, 1.5), "mossnub_elder")
+	main.spawn_shade(at + Vector3(3, 0, 1.5), "wisp")
 
 
 func _on_stag_decided(_s, how: String) -> void:

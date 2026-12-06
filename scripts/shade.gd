@@ -13,6 +13,14 @@ const STRIKE_RANGE := 2.0
 const STRIKE_ARC := 140.0
 const DAMAGE := 12.0
 const STAGGER_TIME := 3.5
+const CreatureModel := preload("res://scripts/creature_model.gd")
+## Shade-touched woodland creatures (Quaternius Ultimate Monsters). Same fight rules as shades.
+const CREATURES := {
+	"mossnub": {"name": "mossnub", "hp": 26.0, "poise": 16.0, "speed": 3.9, "damage": 8.0, "windup": 0.5, "range": 1.6, "radius": 0.35},
+	"mossnub_elder": {"name": "mossnub elder", "hp": 75.0, "poise": 45.0, "speed": 2.6, "damage": 15.0, "windup": 0.75, "range": 2.0, "radius": 0.5},
+	"thornslime": {"name": "thornslime", "hp": 55.0, "poise": 60.0, "speed": 2.0, "damage": 14.0, "windup": 0.8, "range": 1.8, "radius": 0.5},
+	"wisp": {"name": "hollow wisp", "hp": 30.0, "poise": 18.0, "speed": 4.4, "damage": 10.0, "windup": 0.55, "range": 2.4, "radius": 0.4},
+}
 
 ## "shade" or "stag" (the Hollow Stag, Act 1's boss). Set before adding to the tree.
 var variant := "shade"
@@ -70,7 +78,23 @@ func _ready() -> void:
 		cap.height = 2.4
 		_shape.position.y = 1.2
 		add_to_group("boss")
-	_model = Looks.stag() if variant == "stag" else Looks.shade()
+	if CREATURES.has(variant):
+		var c: Dictionary = CREATURES[variant]
+		max_hp = c["hp"]
+		hp = max_hp
+		max_poise = c["poise"]
+		poise = max_poise
+		speed = c["speed"]
+		damage = c["damage"]
+		windup = c["windup"]
+		strike_range = c["range"]
+		cap.radius = c["radius"]
+		cap.height = maxf(c["radius"] * 2.0, 0.9)
+		_shape.position.y = cap.height * 0.5
+		_model = CreatureModel.new()
+		_model.setup(variant)
+	else:
+		_model = Looks.stag() if variant == "stag" else Looks.shade()
 	_visual.add_child(_model)
 	_model.rotation.y = PI
 	_mat = _model.get_meta("shade_material")
@@ -317,7 +341,7 @@ func finish(how: String, player: Node) -> void:
 	if how == "spare":
 		WorldState.change_resonance(2)
 		WorldState.add_counter("shades_spared")
-		WorldState.toast.emit("Spared. The shade slips back into the woods.")
+		WorldState.toast.emit("Spared. The %s shakes off the shade and slips into the woods." % CREATURES[variant]["name"] if CREATURES.has(variant) else "Spared. The shade slips back into the woods.")
 		Sfx.play("spare")
 		if player and player.has_method("play_anim"):
 			player.play_anim("spare", 0.8)

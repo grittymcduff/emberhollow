@@ -12,6 +12,11 @@ func run(main) -> void:
 		if OS.get_environment("QBOSS") != "":
 			main.act1._start_boss()
 		main._snap_camera()
+	if OS.get_environment("QSPAWN") != "":
+		for e in get_tree().get_nodes_in_group("enemy"):
+			e.queue_free()
+		var c = main.spawn_shade(main.player.global_position + Vector3(3.0, 0, 0), OS.get_environment("QSPAWN"))
+		c.attack_cd = 99.0
 	await get_tree().create_timer(1.5).timeout
 	if OS.get_environment("QTALK") != "":
 		main.dialogue.start(OS.get_environment("QTALK"))

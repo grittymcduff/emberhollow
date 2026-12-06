@@ -305,7 +305,7 @@ func _test_act1() -> void:
 	ok(WorldState.get_flag("wren_met") == true and WorldState.get_flag("wren_promised") == true, "Wren's quest accepted")
 	# Clearing 1: walk in, shades spawn; clear them, thorns open.
 	p.global_position = a.Mossreach.at(Vector3(0, 0, 10))
-	ok(await until(func(): return get_tree().get_nodes_in_group("enemy").size() == 3, 3.0), "Clearing 1 spawns three shades")
+	ok(await until(func(): return get_tree().get_nodes_in_group("enemy").size() == 4, 3.0), "Clearing 1 spawns four foes (mossnubs, a shade, a wisp)")
 	ok(a.a["b1"].visible, "Thorns block the way on")
 	for e in get_tree().get_nodes_in_group("enemy"):
 		e.take_hit(999.0, 0.0, p)
@@ -313,10 +313,18 @@ func _test_act1() -> void:
 	ok(not a.a["b1"].visible, "First thorns gone")
 	a._open_chest("mr_chest1", 1)
 	ok(WorldState.counter("iron") == 1, "Chest gives Mossreach iron")
+	# Creatures fight by shade rules: stagger, then spare.
+	var nub = main.spawn_shade(p.global_position + Vector3(0, 0, -3), "mossnub")
+	await frames(3)
+	nub.stagger()
+	ok(nub.is_staggered() and nub.max_hp < 40.0, "A mossnub is weaker than a shade and can be staggered")
+	nub.finish("spare", p)
+	ok(not nub.is_alive(), "A spared mossnub leaves the fight")
+	await frames(3)
 	# Brazier puzzle: wrong first, then smallest -> tallest.
 	var order: Array = a._brazier_order()
 	a._kindle(order[2])
-	ok(a._brazier_next == 0 and get_tree().get_nodes_in_group("enemy").size() == 1, "Wrong brazier: flames go out, a shade appears")
+	ok(a._brazier_next == 0 and get_tree().get_nodes_in_group("enemy").size() == 1, "Wrong brazier: flames go out, a thornslime appears")
 	for e in get_tree().get_nodes_in_group("enemy"):
 		e.queue_free()
 	for b in order:

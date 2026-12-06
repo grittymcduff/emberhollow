@@ -577,8 +577,9 @@ func _spawn_wave(n: int) -> void:
 	_set_stage("defend")
 
 
-func spawn_shade(pos: Vector3):
+func spawn_shade(pos: Vector3, variant := "shade"):
 	var s = ShadeScript.new()
+	s.variant = variant
 	add_child(s)
 	s.global_position = pos
 	s.target = player
