@@ -11,6 +11,7 @@ const DATA_PATH := "res://data/dialogue/prologue.json"
 var conversations: Dictionary = {}
 var active := false
 var current_node_id := ""
+var current_conversation := ""
 
 var _conv_id := ""
 var _conv: Dictionary = {}
@@ -89,6 +90,7 @@ func start(conv_id: String) -> void:
 		finished.emit(conv_id)
 		return
 	_conv_id = conv_id
+	current_conversation = conv_id
 	_conv = conversations[conv_id]
 	active = true
 	_panel.visible = true

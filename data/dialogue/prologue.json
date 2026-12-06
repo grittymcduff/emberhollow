@@ -230,5 +230,33 @@
 				"next": "end"
 			}
 		}
+	},
+	"south_gate": {
+		"start": "g1",
+		"nodes": {
+			"g1": {
+				"speaker": "",
+				"text": "A weathered signpost by the gate: SOUTH ROAD. Thistlewick, one day's walk. Mossreach Woods, beyond.",
+				"next": "g2"
+			},
+			"g2": {
+				"speaker": "",
+				"variants": [
+					{
+						"if": [
+							"flag rowan_passed"
+						],
+						"text": "The gate is barred, the way Rowan left it the night the shades came. Past the bars the road runs on into a grey haze that swallows the trees. The Dimming lies thick on it."
+					}
+				],
+				"text": "The gate is barred behind you for the night. Past the bars, a grey haze is creeping up the road. Whatever brought you here, it's waiting at the Hearth.",
+				"next": "g3"
+			},
+			"g3": {
+				"speaker": "",
+				"text": "The South Road opens in Act 1. For now, Emberhollow is where you're needed.",
+				"next": "end"
+			}
+		}
 	}
 }

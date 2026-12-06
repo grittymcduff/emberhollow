@@ -128,7 +128,7 @@ func become_wisp(new_form: String, follow: Node3D) -> void:
 	_trail.emitting = true
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_t += delta
 	if mode == "wounded":
 		_visual.position.y = 0.03 * sin(_t * 20.0)  # shivering

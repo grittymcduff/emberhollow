@@ -27,6 +27,8 @@ static func build(main: Node3D) -> void:
 	_leaf_litter(main)
 	if not ResourceLoader.exists(SKY_ART):
 		_backdrop(main)  # the painted sky has its own castle and hills
+	_south_gate(main)
+	_boundary_fence(main)
 	_walls(main)
 
 
@@ -133,10 +135,10 @@ static func _hearth(main: Node3D) -> void:
 	main.hearth_light = OmniLight3D.new()
 	main.hearth_light.light_color = Color(1, 0.6, 0.28)
 	main.hearth_light.omni_range = 11.0
-	main.hearth_light.shadow_enabled = true
+	main.hearth_light.shadow_enabled = false  # flickering shadows read as jitter
 	main.hearth_light.position = Vector3(0, 1.7, 0)
 	main.add_child(main.hearth_light)
-	main.hearth_embers = _embers(Vector3(0, 1.0, 0), 0.6, 70)
+	main.hearth_embers = _embers(Vector3(0, 1.0, 0), 0.6, 40)
 	main.add_child(main.hearth_embers)
 	main.hearth_fire = _fire()
 	main.add_child(main.hearth_fire)
@@ -333,11 +335,6 @@ static func _props(main: Node3D) -> void:
 		_veg(main, veg, Vector3(-5.1 + (i % 2) * 1.0, 0.18, 7.5 + (i / 2) * 0.75))
 	VB.prop(main, "FarmCrate_Carrot", Vector3(-4.4, 0, 10.9), 0.2, 1.0, 0.4)
 	VB.prop(main, "Bucket_Wooden_1", Vector3(-3.4, 0, 10.4), 0.0)
-	# Crimson banners at the south gate
-	for side in [-1.0, 1.0]:
-		var p := Vector3(3.4 * side, 0, 22.0)
-		G.static_box(main, p, Vector3(0.24, 4.4, 0.24), G.mat(Color(0.28, 0.18, 0.13)))
-		VB.prop(main, "Banner_1" if side < 0 else "Banner_2", p + Vector3(0, 4.1, 0), PI * 0.5 if side > 0 else -PI * 0.5)
 	# Training dummies where the lane meets the woods
 	VB.prop(main, "Dummy", Vector3(-3.6, 0, -13.5), 0.4, 1.0, 0.4)
 	VB.prop(main, "Dummy", Vector3(3.4, 0, -14.0), -0.3, 1.0, 0.4)
@@ -490,6 +487,102 @@ static func _leaf_litter(main: Node3D) -> void:
 	main.add_child(mmi)
 
 
+# --- The south gate and the village boundary ---------------------------------------
+
+const GATE_Z := 22.5
+
+
+## The road south ends at a barred town gate with a signpost, and keeps going
+## beyond it into the haze, so it reads as a road to somewhere, not a dead end.
+static func _south_gate(main: Node3D) -> void:
+	var wood := G.mat(Color(0.32, 0.2, 0.13))
+	var dark := G.mat(Color(0.22, 0.14, 0.1))
+	for side in [-1.0, 1.0]:
+		var post := G.static_box(main, Vector3(2.5 * side, 0, GATE_Z), Vector3(0.45, 4.6, 0.45), wood)
+		var cap := G.box(Vector3(0.6, 0.18, 0.6), dark)
+		cap.position.y = 4.7
+		post.add_child(cap)
+		_crimson_cloth(VB.prop(main, "Banner_2", Vector3(2.5 * side, 3.9, GATE_Z - 0.3), PI))
+	var beam := G.box(Vector3(5.6, 0.4, 0.4), wood)
+	beam.position = Vector3(0, 4.15, GATE_Z)
+	main.add_child(beam)
+	var name_board := G.box(Vector3(2.8, 0.55, 0.08), dark)
+	name_board.position = Vector3(0, 3.55, GATE_Z - 0.25)
+	main.add_child(name_board)
+	var title := Label3D.new()
+	title.text = "EMBERHOLLOW"
+	title.font_size = 64
+	title.pixel_size = 0.005
+	title.outline_size = 10
+	title.modulate = Color(1.0, 0.82, 0.5)
+	title.position = Vector3(0, 3.55, GATE_Z - 0.31)
+	title.rotation.y = PI
+	main.add_child(title)
+	# Two closed gate leaves, each two fence panels high, barred across the middle.
+	for side in [-1.0, 1.0]:
+		for row in 3:
+			VB.village_piece(main, "Prop_WoodenFence_Single", Vector3(1.15 * side, row * 0.78, GATE_Z), 0.0, 1.08)
+	var bar := G.box(Vector3(4.6, 0.22, 0.2), dark)
+	bar.position = Vector3(0, 1.3, GATE_Z - 0.18)
+	main.add_child(bar)
+	var block := G.static_box(main, Vector3(0, 0, GATE_Z), Vector3(4.6, 3.0, 0.4), G.mat(Color(0, 0, 0, 0)))
+	block.get_child(0).visible = false
+	# Signpost beside the gate.
+	var sp := Vector3(3.6, 0, GATE_Z - 1.3)
+	G.static_box(main, sp, Vector3(0.18, 2.3, 0.18), wood)
+	for i in 2:
+		var board := G.box(Vector3(1.5, 0.32, 0.06), wood)
+		board.position = sp + Vector3(0.55, 1.95 - i * 0.45, 0)
+		board.rotation.y = 0.15 - i * 0.3
+		main.add_child(board)
+	var sign_text := Label3D.new()
+	sign_text.text = "SOUTH ROAD\nThistlewick  ·  Mossreach Woods"
+	sign_text.font_size = 34
+	sign_text.pixel_size = 0.005
+	sign_text.outline_size = 8
+	sign_text.modulate = Color(1.0, 0.88, 0.65)
+	sign_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign_text.position = sp + Vector3(0.4, 2.55, 0)
+	main.add_child(sign_text)
+	main.south_gate = sp
+	# The road carries on beyond the gate into the haze, lined with trees.
+	for z in range(12, 19):
+		for x in [-1, 0]:
+			VB.village_piece(main, "Floor_UnevenBrick", Vector3(x * 2 + 1, 0.02, z * 2 + 1))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for z in [26.0, 30.0, 34.0, 38.0]:
+		for side in [-1.0, 1.0]:
+			_tree(main, rng, Vector3(side * rng.randf_range(4.2, 6.5), 0, z + rng.randf_range(-1, 1)), rng.randf_range(1.0, 1.3))
+
+
+## Recolours any bluish cloth on a prop to Emberhollow crimson.
+static func _crimson_cloth(n: Node) -> void:
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.get_surface_override_material_count():
+			var m := mi.get_active_material(i) as StandardMaterial3D
+			if m == null:
+				continue
+			var name_l := m.resource_name.to_lower()
+			if name_l.contains("cloth") or name_l.contains("banner") or name_l.contains("fabric"):
+				var c: StandardMaterial3D = m.duplicate()
+				c.albedo_color = Color(0.85, 0.2, 0.2)
+				c.albedo_texture = null
+				mi.set_surface_override_material(i, c)
+
+
+## A low wooden fence marks the village edge, so the player is always
+## stopped by something they can see.
+static func _boundary_fence(main: Node3D) -> void:
+	for z in range(-16, 22, 2):
+		for side in [-1.0, 1.0]:
+			VB.village_piece(main, "Prop_WoodenFence_Single", Vector3(22.0 * side, 0, z + 1.0), PI * 0.5)
+	for x in range(-22, 22, 2):
+		if absf(x + 1.0) < 3.5:
+			continue  # the gate
+		VB.village_piece(main, "Prop_WoodenFence_Single", Vector3(x + 1.0, 0, GATE_Z), 0.0)
+
+
 # --- Horizon: a castle wall and hills beyond the woods ---------------------------------
 
 static func _backdrop(main: Node3D) -> void:
@@ -521,8 +614,9 @@ static func _backdrop(main: Node3D) -> void:
 
 static func _walls(main: Node3D) -> void:
 	var wall_mat := G.mat(Color(0, 0, 0, 0))
-	for spec in [[Vector3(0, 0, -31), Vector3(64, 4, 1)], [Vector3(0, 0, 25), Vector3(64, 4, 1)],
-			[Vector3(-24, 0, 0), Vector3(1, 4, 64)], [Vector3(24, 0, 0), Vector3(1, 4, 64)]]:
+	# Backstops just outside the visible fences and the woods, never in open space.
+	for spec in [[Vector3(0, 0, -31), Vector3(64, 4, 1)], [Vector3(0, 0, 23.4), Vector3(64, 4, 1)],
+			[Vector3(-22.8, 0, 0), Vector3(1, 4, 64)], [Vector3(22.8, 0, 0), Vector3(1, 4, 64)]]:
 		var w := G.static_box(main, spec[0], spec[1], wall_mat)
 		w.get_child(0).visible = false
 

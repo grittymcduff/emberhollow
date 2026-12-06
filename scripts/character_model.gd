@@ -13,7 +13,7 @@ const ARM_WORDS := ["clavicle", "upperarm", "lowerarm", "hand", "index", "middle
 const DEFAULT_CLIPS := {
 	"idle": ["Idle_Shield", 1.0],
 	"walk": ["Walk", 1.25],
-	"run": ["Walk", 1.9],
+	"run": ["Walk", 1.75],
 }
 
 static var _library: AnimationLibrary

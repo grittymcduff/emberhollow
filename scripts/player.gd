@@ -11,6 +11,8 @@ const LIGHT_ROLES := ["light1", "light2", "light3"]
 
 const SPEED := 6.0
 const DODGE_SPEED := 14.0
+const ACCEL := 38.0  # m/s² — full speed in ~0.15 s, so starts and stops ease rather than snap
+const DECEL := 48.0
 const DODGE_TIME := 0.28
 const DODGE_COST := 20.0
 const STAMINA_REGEN := 32.0
@@ -111,13 +113,22 @@ func _locomotion(delta: float) -> void:
 	_anim_lock -= delta
 	if _anim_lock > 0.0:
 		return
-	var moving := velocity.length() > 0.5
-	model.play("run" if moving else "idle")
-	if moving:
-		_step_timer -= delta
-		if _step_timer <= 0.0:
-			_step_timer = 0.32
-			Sfx.play("step")
+	var spd := Vector2(velocity.x, velocity.z).length()
+	var moving := spd > 0.4
+	if not moving:
+		model.play("idle")
+		return
+	# Gentle stick/joystick tilt walks; full tilt runs. Stride rate follows
+	# the actual ground speed so the feet don't skate or scramble.
+	var role := "walk" if spd < 3.2 else "run"
+	model.play(role)
+	var base: float = model.clips[role][1]
+	var ref := 2.4 if role == "walk" else SPEED
+	model.anim.speed_scale = base * clampf(spd / ref, 0.75, 1.1)
+	_step_timer -= delta
+	if _step_timer <= 0.0:
+		_step_timer = clampf(0.34 * SPEED / spd, 0.3, 0.6)
+		Sfx.play("step")
 
 
 func _physics_process(delta: float) -> void:
@@ -129,7 +140,9 @@ func _physics_process(delta: float) -> void:
 		move = Vector3(v.x, 0, v.y)
 	match state:
 		"idle":
-			velocity = move * SPEED
+			var target := move * SPEED
+			var rate := ACCEL if target.length() > velocity.length() else DECEL
+			velocity = velocity.move_toward(target, rate * delta)
 			if move.length() > 0.1:
 				facing = move.normalized()
 			if not input_locked:
@@ -159,7 +172,7 @@ func _physics_process(delta: float) -> void:
 		_locomotion(delta)
 	else:
 		_anim_lock -= delta
-	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-facing.x, -facing.z), minf(1.0, 18.0 * delta))
+	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-facing.x, -facing.z), minf(1.0, 13.0 * delta))
 	_ward_mesh.visible = ward_charges > 0
 
 
@@ -323,6 +336,7 @@ func use_art() -> void:
 		var dir: Vector3 = target.global_position - global_position
 		dir.y = 0.0
 		global_position = target.global_position + dir.normalized() * 1.3
+		reset_physics_interpolation()
 		facing = -dir.normalized()
 		ember -= ART_COST
 		WorldState.toast.emit("Shadowstep!")
@@ -356,6 +370,7 @@ func heal(amount: float) -> void:
 
 func respawn(pos: Vector3) -> void:
 	global_position = pos
+	reset_physics_interpolation()
 	hp = max_hp
 	stamina = max_stamina
 	knock = Vector3.ZERO

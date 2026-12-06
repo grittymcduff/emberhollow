@@ -20,6 +20,8 @@ const FOX_POS := Vector3(-1.5, 0, -17)
 const WOODS_EDGE := Vector3(0, 0, -16)
 const CAMERA_OFFSET := Vector3(0, 3.3, 7.2)
 const CAMERA_LOOK := Vector3(0, 2.3, -6.0)
+const GATE_CAMERA_OFFSET := Vector3(0, 4.6, 4.6)
+const GATE_CAMERA_LOOK := Vector3(0, 0.9, -1.8)
 const COMBAT_HINT := "J / left click: light attack (chain 3)\nK / right click: heavy (breaks poise)\nSpace: dodge     R: Ember Art\nL / Shift: parry right as a shade glows orange\nBreak a shade's poise (it glows blue), then\nE: Spare (+Light)   or   Q: Consume (+Dark, heals)"
 
 var player
@@ -43,6 +45,7 @@ var hearth_base := 1.0
 var lanterns: Array = []
 var lantern_mats: Array = []
 var lantern_cores: Array = []
+var south_gate := Vector3.ZERO
 var interactables: Array = []
 var wave_remaining := 0
 var stage := "title"
@@ -56,6 +59,7 @@ func _ready() -> void:
 	randomize()
 	World.build(self)
 	rowan = _npc(Looks.rowan(), Vector3(1.9, 0, 1.7), "Elder Rowan", -2.4)
+	rowan.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	tilde = _npc(Looks.tilde(), Vector3(-3.2, 0, 9.4), "Old Tilde", PI * 0.5)
 	tilde.visible = false
 	player = PlayerScript.new()
@@ -149,6 +153,13 @@ func _npc(model: Node3D, pos: Vector3, npc_name: String, facing: float) -> Node3
 	return n
 
 
+func _gate_marker() -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	n.global_position = Vector3(0, 0, south_gate.z + 0.2)
+	return n
+
+
 func _register_interactables() -> void:
 	interactables = [
 		{"node": rowan, "radius": 2.8, "prompt": "Talk to Elder Rowan",
@@ -157,6 +168,8 @@ func _register_interactables() -> void:
 			"when": func(): return stage == "fox", "do": func(): dialogue.start("fox_choice")},
 		{"node": bedroll, "radius": 2.2, "prompt": "Go home and sleep (saves the game)",
 			"when": func(): return stage in ["sleep", "act1"], "do": func(): sleep()},
+		{"node": _gate_marker(), "radius": 3.2, "prompt": "Look at the South Road",
+			"when": func(): return true, "do": func(): dialogue.start("south_gate")},
 		{"node": tilde, "radius": 2.8, "prompt": "Talk to Old Tilde",
 			"when": func(): return stage == "act1", "do": func(): dialogue.start("tilde_day2")},
 	]
@@ -368,11 +381,17 @@ func _on_resonance_changed(value: int, tier_name: String) -> void:
 
 # --- Per-frame --------------------------------------------------------------------
 
+## The camera follows in step with physics (with physics interpolation on),
+## so it never stutters against the Keeper's movement.
+func _physics_process(delta: float) -> void:
+	_update_camera(delta)
+
+
 func _process(delta: float) -> void:
 	_time += delta
-	_update_camera(delta)
-	hearth_light.light_energy = hearth_base * (0.88 + 0.08 * sin(_time * 7.3) + 0.04 * sin(_time * 13.1))
-	hearth_flame.scale = Vector3.ONE * (0.9 + 0.1 * hearth_base + 0.05 * sin(_time * 9.0))
+	# A slow, gentle flicker: fast flicker made shadows and the painterly filter shimmer.
+	hearth_light.light_energy = hearth_base * (0.95 + 0.035 * sin(_time * 2.3) + 0.015 * sin(_time * 5.1))
+	hearth_flame.scale = Vector3.ONE * (0.9 + 0.1 * hearth_base + 0.02 * sin(_time * 3.0))
 	hud.update_stats(player)
 	var locked: bool = hud.is_title_visible() or dialogue.active or console.open or busy or hud.letters_open()
 	player.input_locked = locked
@@ -439,10 +458,43 @@ func _update_camera(delta: float) -> void:
 		camera.look_at(Vector3(0, 1.5, 0), Vector3.UP)
 		petals.global_position = Vector3(0, 6, 0)
 		return
-	var goal: Vector3 = player.global_position + CAMERA_OFFSET
-	camera.global_position = camera.global_position.lerp(goal, minf(1.0, 6.0 * delta))
-	camera.look_at(camera.global_position - CAMERA_OFFSET + CAMERA_LOOK, Vector3.UP)
+	# "Look at the South Road": a cinematic view through the gate and down the road.
+	if dialogue.active and dialogue.current_conversation == "south_gate":
+		var view_pos := Vector3(1.4, 3.6, south_gate.z - 7.5)
+		camera.global_position = camera.global_position.lerp(view_pos, minf(1.0, 3.0 * delta))
+		var look_to := camera.global_transform.looking_at(Vector3(0, 1.2, south_gate.z + 12.0), Vector3.UP)
+		camera.global_transform = camera.global_transform.interpolate_with(look_to, minf(1.0, 3.0 * delta))
+		return
+	# Near the south gate the camera rises and never passes the gate, so the
+	# gate can't come between it and the Keeper.
+	var g := smoothstep(13.5, 19.5, player.global_position.z)
+	var offset: Vector3 = CAMERA_OFFSET.lerp(GATE_CAMERA_OFFSET, g)
+	var look: Vector3 = CAMERA_LOOK.lerp(GATE_CAMERA_LOOK, g)
+	var head: Vector3 = player.global_position + Vector3(0, 1.6, 0)
+	var want: Vector3 = player.global_position + offset
+	want.z = minf(want.z, south_gate.z - 0.9)
+	var goal: Vector3 = _camera_clear(head, want)
+	if goal.distance_to(head) < camera.global_position.distance_to(head) - 0.05:
+		camera.global_position = goal  # pull in at once when something is in the way
+	else:
+		camera.global_position = camera.global_position.lerp(goal, minf(1.0, 6.0 * delta))
+	var face := camera.global_transform.looking_at(player.global_position + look, Vector3.UP)
+	camera.global_transform = camera.global_transform.interpolate_with(face, minf(1.0, 10.0 * delta))
 	petals.global_position = player.global_position + Vector3(0, 5.5, -3)
+
+
+## Camera collision: if a wall, gate or tree is between the Keeper and the
+## camera, put the camera just in front of it instead of inside it.
+func _camera_clear(from: Vector3, to: Vector3) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.exclude = [player.get_rid()]
+	for e in get_tree().get_nodes_in_group("enemy"):
+		q.exclude.append(e.get_rid())
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		return to
+	return hit["position"] + (from - to).normalized() * 0.35
 
 
 func _snap_camera() -> void:
