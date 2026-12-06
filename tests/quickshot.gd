@@ -3,6 +3,14 @@ extends Node
 func run(main) -> void:
 	main.start_new_game()
 	main.player.global_position = Vector3(float(OS.get_environment("QX")) if OS.get_environment("QX") != "" else 0.0, 0, float(OS.get_environment("QZ")) if OS.get_environment("QZ") != "" else 9.0)
+	if OS.get_environment("QREGION") == "trail":
+		main.debug_skip_prologue("ember")
+		main.trail.travel_to_trail()
+		await get_tree().create_timer(1.6).timeout
+		var x := float(OS.get_environment("QX"))
+		main.player.global_position = main.trail.at(Vector3(x, main.trail.ground_y(x) + 0.2, 0))
+		main.trail._cam_x = main.player.global_position.x
+		main.trail._cam_y = main.trail.ground_y(x)
 	if OS.get_environment("QREGION") == "mossreach":
 		main.debug_skip_prologue("ember")
 		main.act1.region = "mossreach"

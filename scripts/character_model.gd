@@ -17,6 +17,7 @@ const DEFAULT_CLIPS := {
 	"idle": ["Idle_Shield", 1.0],
 	"walk": ["UAL_Walk", 1.0],
 	"run": ["UAL_Jog", 1.0],
+	"air": ["UAL_JumpLoop", 1.0],
 }
 
 static var _library: AnimationLibrary

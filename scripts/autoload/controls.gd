@@ -14,6 +14,7 @@ func _ready() -> void:
 	_action("interact", [KEY_E], [JOY_BUTTON_A])
 	_action("consume", [KEY_Q], [JOY_BUTTON_DPAD_LEFT])
 	_action("console", [KEY_QUOTELEFT, KEY_F1])
+	_action("jump", [KEY_W, KEY_UP], [JOY_BUTTON_DPAD_UP])  # side-scrolling areas only
 
 
 func _action(action: String, keys: Array, buttons: Array = [], axes: Array = [], mouse: Array = []) -> void:

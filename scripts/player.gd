@@ -47,6 +47,14 @@ var dodge_dir := Vector3.ZERO
 var knock := Vector3.ZERO
 
 var ember_light: OmniLight3D
+## Side-scrolling areas: gravity and jumping, locked to one depth lane.
+var side_mode := false
+var lane_z := 0.0
+var _vy := 0.0
+var _coyote := 0.0
+var _jump_buf := 0.0
+const GRAVITY := 26.0
+const JUMP_SPEED := 9.6
 var model: Node3D
 var _anim_lock := 0.0
 var _step_timer := 0.0
@@ -113,6 +121,9 @@ func _locomotion(delta: float) -> void:
 	_anim_lock -= delta
 	if _anim_lock > 0.0:
 		return
+	if airborne():
+		model.play("air")
+		return
 	var spd := Vector2(velocity.x, velocity.z).length()
 	var moving := spd > 0.4
 	if not moving:
@@ -139,6 +150,10 @@ func _physics_process(delta: float) -> void:
 	if not input_locked and state != "dead":
 		var v := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		move = Vector3(v.x, 0, v.y)
+		if side_mode:
+			move = Vector3(Input.get_axis("move_left", "move_right"), 0, 0)
+			if Input.is_action_just_pressed("jump"):
+				_jump_buf = 0.14
 	match state:
 		"idle":
 			var target := move * SPEED
@@ -166,15 +181,54 @@ func _physics_process(delta: float) -> void:
 				_set_state("idle")
 		"dead":
 			velocity = Vector3.ZERO
-	velocity.y = 0.0
-	move_and_slide()
-	position.y = 0.0
+	if side_mode:
+		_side_physics(delta)
+	else:
+		velocity.y = 0.0
+		move_and_slide()
+		position.y = 0.0
 	if state == "idle":
 		_locomotion(delta)
 	else:
 		_anim_lock -= delta
 	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-facing.x, -facing.z), minf(1.0, 13.0 * delta))
 	_ward_mesh.visible = ward_charges > 0
+
+
+func _side_physics(delta: float) -> void:
+	velocity.z = 0.0
+	_jump_buf -= delta
+	_coyote = 0.1 if is_on_floor() else _coyote - delta
+	if _jump_buf > 0.0 and _coyote > 0.0 and state in ["idle", "attack"] and not input_locked:
+		_vy = JUMP_SPEED
+		_jump_buf = 0.0
+		_coyote = 0.0
+		Sfx.play("dodge")
+	_vy -= GRAVITY * delta
+	# Let go of jump early for a shorter hop.
+	if _vy > 0.0 and not Input.is_action_pressed("jump"):
+		_vy -= GRAVITY * 0.9 * delta
+	velocity.y = _vy
+	move_and_slide()
+	if is_on_floor() and _vy < 0.0:
+		_vy = -0.5
+	if is_on_ceiling() and _vy > 0.0:
+		_vy = 0.0
+	position.z = lane_z
+
+
+func set_side_mode(on: bool, lane := 0.0) -> void:
+	side_mode = on
+	lane_z = lane
+	_vy = 0.0
+	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED if on else CharacterBody3D.MOTION_MODE_FLOATING
+	floor_snap_length = 0.3
+	if on:
+		facing = Vector3(1, 0, 0)
+
+
+func airborne() -> bool:
+	return side_mode and not is_on_floor() and absf(_vy) > 1.0
 
 
 func _read_actions(move: Vector3) -> void:
@@ -274,8 +328,16 @@ func _do_hit(a: Dictionary) -> int:
 			continue
 		if dist > 0.6 and rad_to_deg(facing.angle_to(to.normalized())) > float(a["arc"]) * 0.5:
 			continue
+		if side_mode and absf(e.global_position.y - global_position.y) > 1.7:
+			continue
 		e.take_hit(float(a["damage"]) * damage_mult(), float(a["poise"]), self)
 		hits += 1
+	for b in get_tree().get_nodes_in_group("breakable"):
+		if b.is_alive() and global_position.distance_to(b.global_position + Vector3(0, 1.0, 0)) < float(a["range"]) + 1.4:
+			var to_b: Vector3 = b.global_position - global_position
+			to_b.y = 0.0
+			if to_b.length() < 0.6 or facing.dot(to_b.normalized()) > 0.3:
+				b.take_hit(float(a["damage"]) * damage_mult(), 0.0, self)
 	if hits > 0:
 		ember = minf(100.0, ember + 6.0 * hits)
 		if attack_kind == "heavy" and WorldState.is_dark():
@@ -393,6 +455,7 @@ func heal(amount: float) -> void:
 
 func respawn(pos: Vector3) -> void:
 	global_position = pos
+	_vy = 0.0
 	reset_physics_interpolation()
 	hp = max_hp
 	stamina = max_stamina

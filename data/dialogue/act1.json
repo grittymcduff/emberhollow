@@ -6,11 +6,35 @@
 				"speaker": "Keeper",
 				"text": "The South Road runs past the signpost toward Thistlewick, a morning's walk, and the green dark of Mossreach beyond it.",
 				"variants": [
-					{"if": ["flag outed_today"], "text": "You've already been out today. The road will keep; go home and rest, and set out tomorrow."}
+					{
+						"if": [
+							"flag outed_today"
+						],
+						"text": "You've already been out today. The road will keep; go home and rest, and set out tomorrow."
+					}
 				],
 				"options": [
-					{"text": "Set out for Thistlewick. (One outing a day: you'll come home at dusk.)", "show_if": ["not flag outed_today"], "effects": ["event travel_mossreach"], "next": "end"},
-					{"text": "Not yet.", "next": "end"}
+					{
+						"text": "Set out for Thistlewick. (One outing a day: you'll come home at dusk.)",
+						"show_if": [
+							"not flag outed_today"
+						],
+						"effects": [
+							"event travel_mossreach"
+						],
+						"next": "end"
+					},
+					{
+						"text": "Try the Mossreach Trail - side-scroller test level (doesn't use your outing).",
+						"effects": [
+							"event travel_trail"
+						],
+						"next": "end"
+					},
+					{
+						"text": "Not yet.",
+						"next": "end"
+					}
 				]
 			}
 		}
@@ -32,9 +56,29 @@
 				"speaker": "Wren",
 				"text": "And my brother Pip went in after it two days ago with nothing but a lantern and a stubborn streak. He hasn't come back.",
 				"options": [
-					{"text": "I'll find Pip, and I'll deal with the Stag.", "tag": "Lumen", "effects": ["resonance +3", "bond wren 2", "flag wren_promised"], "next": "w4_kind"},
-					{"text": "What will Thistlewick pay me for it?", "tag": "Umbral", "effects": ["resonance -3", "memory wren asked_payment 2"], "next": "w4_price"},
-					{"text": "What is the Hollow Stag?", "next": "w_stag"}
+					{
+						"text": "I'll find Pip, and I'll deal with the Stag.",
+						"tag": "Lumen",
+						"effects": [
+							"resonance +3",
+							"bond wren 2",
+							"flag wren_promised"
+						],
+						"next": "w4_kind"
+					},
+					{
+						"text": "What will Thistlewick pay me for it?",
+						"tag": "Umbral",
+						"effects": [
+							"resonance -3",
+							"memory wren asked_payment 2"
+						],
+						"next": "w4_price"
+					},
+					{
+						"text": "What is the Hollow Stag?",
+						"next": "w_stag"
+					}
 				]
 			},
 			"w_stag": {
@@ -45,13 +89,17 @@
 			"w4_kind": {
 				"speaker": "Wren",
 				"text": "You mean it. I can see it in your ember. Here: moss-bread for the road. Follow the stones into the woods; the thorns open for those who earn it.",
-				"effects": ["flag wren_met"],
+				"effects": [
+					"flag wren_met"
+				],
 				"next": "end"
 			},
 			"w4_price": {
 				"speaker": "Wren",
 				"text": "...We've got iron in the hills and not much else. Bring Pip home and it's yours. Follow the stones into the woods.",
-				"effects": ["flag wren_met"],
+				"effects": [
+					"flag wren_met"
+				],
 				"next": "end"
 			}
 		}
@@ -63,10 +111,30 @@
 				"speaker": "Wren",
 				"text": "Any sign of Pip? The stones lead into the woods, Keeper. Please hurry.",
 				"variants": [
-					{"if": ["flag pip_sent_home"], "text": "Pip came stumbling out of the trees, muddy and grinning, saying a Keeper sent him home! Thank you. Now... the Stag."},
-					{"if": ["flag pip_left"], "text": "Pip came back alone and shaking. He said you left him to find his own way. ...He's home. That's what matters."},
-					{"if": ["flag stag_fate == spared"], "text": "The lanterns stayed lit last night. Every one. Whatever you did in there, Keeper, it was kind. Thistlewick won't forget."},
-					{"if": ["flag stag_fate == consumed"], "text": "The lanterns hold now, but they burn colder. Violet, almost. ...We're grateful, Keeper. I think."}
+					{
+						"if": [
+							"flag pip_sent_home"
+						],
+						"text": "Pip came stumbling out of the trees, muddy and grinning, saying a Keeper sent him home! Thank you. Now... the Stag."
+					},
+					{
+						"if": [
+							"flag pip_left"
+						],
+						"text": "Pip came back alone and shaking. He said you left him to find his own way. ...He's home. That's what matters."
+					},
+					{
+						"if": [
+							"flag stag_fate == spared"
+						],
+						"text": "The lanterns stayed lit last night. Every one. Whatever you did in there, Keeper, it was kind. Thistlewick won't forget."
+					},
+					{
+						"if": [
+							"flag stag_fate == consumed"
+						],
+						"text": "The lanterns hold now, but they burn colder. Violet, almost. ...We're grateful, Keeper. I think."
+					}
 				],
 				"next": "end"
 			}
@@ -94,14 +162,36 @@
 				"speaker": "Pip",
 				"text": "The Stag's past the thorns, in the ring of stones. My lantern went out and I couldn't find the path back. I'm sorry, I just wanted to help Wren.",
 				"options": [
-					{"text": "You were brave. The path behind me is clear now: go home to Wren.", "tag": "Lumen", "effects": ["resonance +3", "flag pip_sent_home", "bond wren 3", "echo 1 letter_pip_thanks"], "next": "p3_kind"},
-					{"text": "You'll only slow me down. Find your own way back.", "tag": "Umbral", "effects": ["resonance -3", "flag pip_left", "memory wren pip_abandoned 3"], "next": "p3_cold"}
+					{
+						"text": "You were brave. The path behind me is clear now: go home to Wren.",
+						"tag": "Lumen",
+						"effects": [
+							"resonance +3",
+							"flag pip_sent_home",
+							"bond wren 3",
+							"echo 1 letter_pip_thanks"
+						],
+						"next": "p3_kind"
+					},
+					{
+						"text": "You'll only slow me down. Find your own way back.",
+						"tag": "Umbral",
+						"effects": [
+							"resonance -3",
+							"flag pip_left",
+							"memory wren pip_abandoned 3"
+						],
+						"next": "p3_cold"
+					}
 				]
 			},
 			"p3_kind": {
 				"speaker": "Pip",
 				"text": "Thank you! Here: I found this in the brambles. Wren says it's good iron. Be careful in the ring!",
-				"effects": ["counter iron 1", "toast Pip gave you a lump of Mossreach iron."],
+				"effects": [
+					"counter iron 1",
+					"toast Pip gave you a lump of Mossreach iron."
+				],
 				"next": "end"
 			},
 			"p3_cold": {
@@ -122,7 +212,15 @@
 			"s2": {
 				"speaker": "Keeper",
 				"text": "What's left is small, and old, and very tired. It bows its head once, and walks into the deep woods. Something warm settles in your ember.",
-				"effects": ["resonance +12", "rep wildfolk +15", "flag stag_fate spared", "unlock antler_charm", "toast Gained the Antler Charm: +25 max health.", "echo 1 letter_wren_spared", "event stag_done"],
+				"effects": [
+					"resonance +12",
+					"rep wildfolk +15",
+					"flag stag_fate spared",
+					"unlock antler_charm",
+					"toast Gained the Antler Charm: +25 max health.",
+					"echo 1 letter_wren_spared",
+					"event stag_done"
+				],
 				"next": "end"
 			}
 		}
@@ -138,7 +236,15 @@
 			"s2": {
 				"speaker": "Keeper",
 				"text": "The antlers crumble to ash. Your blade hums with a violet edge that wasn't there before.",
-				"effects": ["resonance -12", "rep wildfolk -10", "flag stag_fate consumed", "unlock hollow_fang", "toast Gained Hollow Fang: your strikes hit 25% harder.", "echo 1 letter_wren_consumed", "event stag_done"],
+				"effects": [
+					"resonance -12",
+					"rep wildfolk -10",
+					"flag stag_fate consumed",
+					"unlock hollow_fang",
+					"toast Gained Hollow Fang: your strikes hit 25% harder.",
+					"echo 1 letter_wren_consumed",
+					"event stag_done"
+				],
 				"next": "end"
 			}
 		}
@@ -150,13 +256,47 @@
 				"speaker": "Bram",
 				"text": "Keeper. That blade of Rowan's has seen better days. Bring me good iron and I'll fold some fire into it.",
 				"variants": [
-					{"if": ["counter sword_level >= 1"], "text": "Holding up well? That edge has the Hearth in it now. Come back when Act 2's roads open, and we'll talk steel again."},
-					{"if": ["resonance <= -30"], "text": "...The forge burns violet when you stand near it, Keeper. I don't love it. But iron's iron. What do you need?"}
+					{
+						"if": [
+							"counter sword_level >= 1"
+						],
+						"text": "Holding up well? That edge has the Hearth in it now. Come back when Act 2's roads open, and we'll talk steel again."
+					},
+					{
+						"if": [
+							"resonance <= -30"
+						],
+						"text": "...The forge burns violet when you stand near it, Keeper. I don't love it. But iron's iron. What do you need?"
+					}
 				],
 				"options": [
-					{"text": "Reforge the sword. (3 Mossreach iron)", "show_if": ["counter sword_level < 1"], "requires": ["counter iron >= 3"], "locked_hint": "3 Mossreach iron, from the woods past Thistlewick", "effects": ["counter iron -3", "counter sword_level 1", "event sword_upgraded"], "next": "b_done"},
-					{"text": "Where do I find iron?", "show_if": ["counter sword_level < 1"], "next": "b_where"},
-					{"text": "Just passing by.", "next": "end"}
+					{
+						"text": "Reforge the sword. (3 Mossreach iron)",
+						"show_if": [
+							"counter sword_level < 1"
+						],
+						"requires": [
+							"counter iron >= 3"
+						],
+						"locked_hint": "3 Mossreach iron, from the woods past Thistlewick",
+						"effects": [
+							"counter iron -3",
+							"counter sword_level 1",
+							"event sword_upgraded"
+						],
+						"next": "b_done"
+					},
+					{
+						"text": "Where do I find iron?",
+						"show_if": [
+							"counter sword_level < 1"
+						],
+						"next": "b_where"
+					},
+					{
+						"text": "Just passing by.",
+						"next": "end"
+					}
 				]
 			},
 			"b_where": {
@@ -168,7 +308,12 @@
 				"speaker": "Bram",
 				"text": "There. Feel that? Lighter, and it bites harder. Rowan would've liked to see it.",
 				"variants": [
-					{"if": ["resonance <= -30"], "text": "There. It drinks the light a little, doesn't it? ...Lighter, and it bites harder. Mind what you feed it."}
+					{
+						"if": [
+							"resonance <= -30"
+						],
+						"text": "There. It drinks the light a little, doesn't it? ...Lighter, and it bites harder. Mind what you feed it."
+					}
 				],
 				"next": "end"
 			}

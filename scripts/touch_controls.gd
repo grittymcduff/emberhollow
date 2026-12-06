@@ -23,6 +23,9 @@ var _context := {"use": "", "spare": false}
 var _font: Font
 
 
+var side_mode := false
+
+
 func _ready() -> void:
 	layer = 8
 	_pad = Control.new()
@@ -41,6 +44,7 @@ func _ready() -> void:
 		{"id": "art", "action": "art", "label": "Art", "pos": Vector2(-90, -450), "r": 42.0, "context": ""},
 		{"id": "use", "action": "interact", "label": "Talk", "pos": Vector2(-430, -110), "r": 56.0, "context": "use"},
 		{"id": "consume", "action": "consume", "label": "Consume", "pos": Vector2(-430, -250), "r": 50.0, "context": "spare"},
+		{"id": "jump", "action": "jump", "label": "Jump", "pos": Vector2(-280, -400), "r": 60.0, "context": "side"},
 	]
 	enabled = DisplayServer.is_touchscreen_available()
 	_pad.visible = enabled
@@ -78,6 +82,8 @@ func _button_active(b: Dictionary) -> bool:
 			return _context["use"] != "" or _context["spare"]
 		"spare":
 			return _context["spare"]
+		"side":
+			return side_mode
 	return true
 
 
@@ -161,8 +167,9 @@ func _apply_stick() -> void:
 			v = Vector2.ZERO
 	_set_axis("move_left", maxf(0.0, -v.x))
 	_set_axis("move_right", maxf(0.0, v.x))
-	_set_axis("move_up", maxf(0.0, -v.y))
-	_set_axis("move_down", maxf(0.0, v.y))
+	# Side-scrolling: the stick only walks; the Jump button jumps.
+	_set_axis("move_up", 0.0 if side_mode else maxf(0.0, -v.y))
+	_set_axis("move_down", 0.0 if side_mode else maxf(0.0, v.y))
 
 
 func _set_axis(action: String, strength: float) -> void:

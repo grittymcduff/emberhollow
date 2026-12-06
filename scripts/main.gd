@@ -12,6 +12,7 @@ const DialogueScript := preload("res://scripts/dialogue_ui.gd")
 const ConsoleScript := preload("res://scripts/debug_console.gd")
 const TouchScript := preload("res://scripts/touch_controls.gd")
 const Act1Script := preload("res://scripts/act1.gd")
+const TrailScript := preload("res://scripts/trail.gd")
 const World := preload("res://scripts/world/emberhollow_world.gd")
 const Looks := preload("res://scripts/world/looks.gd")
 
@@ -41,6 +42,7 @@ var dialogue
 var console
 var touch
 var act1
+var trail
 var rowan: Node3D
 var tilde: Node3D
 var bedroll: Node3D
@@ -100,6 +102,9 @@ func _ready() -> void:
 	act1 = Act1Script.new()
 	add_child(act1)
 	act1.setup(self)
+	trail = TrailScript.new()
+	add_child(trail)
+	trail.setup(self)
 	hud.set_touch_mode(touch.enabled)
 	hud.style_pressed.connect(cycle_style)
 	var cfg := ConfigFile.new()
@@ -110,6 +115,7 @@ func _ready() -> void:
 	WorldState.resonance_changed.connect(_on_resonance_changed)
 	hud.new_game_pressed.connect(start_new_game)
 	hud.continue_pressed.connect(continue_game)
+	hud.trail_pressed.connect(start_trail_test)
 	_register_interactables()
 	_on_resonance_changed(WorldState.resonance, WorldState.tier())
 	hud.show_title(WorldState.has_save())
@@ -261,7 +267,7 @@ func _build_fade() -> void:
 			if root != null and (root == gi or root.is_ancestor_of(gi)):
 				excluded = true
 				break
-		if excluded or not gi.visible:
+		if excluded or not gi.visible or gi.get_meta("no_fade", false):
 			continue
 		var aabb := gi.get_aabb()
 		var size: Vector3 = (gi.global_transform.basis * aabb.size).abs()
@@ -448,6 +454,7 @@ func _register_interactables() -> void:
 			"when": func(): return stage == "act1", "do": func(): dialogue.start("tilde_day2")},
 	]
 	interactables.append_array(act1.interactables())
+	interactables.append_array(trail.interactables())
 
 
 # --- Game flow ----------------------------------------------------------------------
@@ -466,6 +473,19 @@ func start_new_game() -> void:
 	player.global_position = SPAWN_ROAD
 	_set_stage("arrive")
 	hud.toast("Welcome to Emberhollow.")
+
+
+## Title-screen shortcut to the side-scroller test level.
+func start_trail_test() -> void:
+	_go_fullscreen_on_touch()
+	if not WorldState.load_game():
+		WorldState.reset()
+		WorldState.set_flag("rowan_passed")
+		WorldState.apply_all(["flag wisp_form ember", "memory tilde sheltered_fox 2"])
+		WorldState.day = 2
+	hud.hide_title()
+	_restore_act1()
+	trail.travel_to_trail()
 
 
 func continue_game() -> void:
@@ -536,6 +556,10 @@ func _on_world_event(id: String) -> void:
 		"fox_chosen":
 			fox.become_wisp(str(WorldState.get_flag("wisp_form", "ember")), player)
 			_set_stage("sleep")
+		"travel_trail":
+			if dialogue.active:
+				await dialogue.finished
+			trail.travel_to_trail()
 		_:
 			act1.on_event(id)
 
@@ -627,6 +651,9 @@ func sleep() -> void:
 
 
 func _on_player_died() -> void:
+	if act1.region == "trail":
+		trail.on_player_died()
+		return
 	if act1.region != "village":
 		act1.on_player_died()
 		return
@@ -752,6 +779,9 @@ func _update_camera(delta: float) -> void:
 		camera.global_position = camera.global_position.lerp(view_pos, minf(1.0, 3.0 * delta))
 		var look_to := camera.global_transform.looking_at(Vector3(0, 1.2, south_gate.z + 12.0), Vector3.UP)
 		camera.global_transform = camera.global_transform.interpolate_with(look_to, minf(1.0, 3.0 * delta))
+		return
+	if act1 and act1.region == "trail":
+		trail.update_camera(camera, delta, style == "hd2d")
 		return
 	# Near the south gate the camera rises and never passes the gate, so the
 	# gate can't come between it and the Keeper.

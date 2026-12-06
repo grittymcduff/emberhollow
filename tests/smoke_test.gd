@@ -17,6 +17,7 @@ func run(m) -> void:
 	await _test_prologue()
 	await _test_touch()
 	await _test_act1()
+	await _test_trail()
 	_finish()
 
 
@@ -359,7 +360,7 @@ func _test_act1() -> void:
 	# Can't go out twice in a day.
 	main.dialogue.start("south_gate_act1")
 	await frames(15)
-	ok(main.dialogue.has_options() and main.dialogue._options.get_child_count() == 1, "Only one outing a day")
+	ok(main.dialogue.has_options() and main.dialogue._options.get_child_count() == 2, "Only one outing a day (the side-scroller test stays open)")
 	await talk(1)
 	# Bram reforges the sword.
 	var dmg_before: float = p.damage_mult()
@@ -374,6 +375,66 @@ func _test_act1() -> void:
 	main.hud.close_letters() if main.hud.has_method("close_letters") else null
 	await frames(5)
 	ok(WorldState.get_flag("outed_today") == false, "A new day: the road is open again")
+
+
+# --- Side-scroller test level -----------------------------------------------------
+
+func _test_trail() -> void:
+	var tr = main.trail
+	var p = main.player
+	await until(func(): return not main.busy, 5.0)
+	if main.hud.letters_open():
+		main.hud.close_letters()
+	tr.travel_to_trail()
+	ok(await until(func(): return tr.active and not main.busy, 6.0), "Trail: travel to the side-scroller test")
+	ok(p.side_mode and p.motion_mode == CharacterBody3D.MOTION_MODE_GROUNDED, "Side mode: gravity on")
+	await frames(30)
+	ok(p.is_on_floor(), "Keeper lands on the trail")
+	var y0: float = p.global_position.y
+	for i in 5:
+		if main.hud.letters_open():
+			main.hud.close_letters()
+		await frames(5)
+	Input.action_press("jump")
+	await frames(2)
+	Input.action_release("jump")
+	await frames(10)
+	ok(p.global_position.y > y0 + 0.5, "Jump lifts the Keeper")
+	ok(await until(func(): return p.is_on_floor(), 3.0), "...and gravity brings them down")
+	ok(absf(p.global_position.z - (tr.ORIGIN.z + tr.LANE)) < 0.01, "Keeper stays on the lane")
+	# The first ambush on the rise.
+	p.global_position = tr.at(Vector3(46, 1.2, 0))
+	ok(await until(func(): return get_tree().get_nodes_in_group("enemy").size() == 3, 3.0), "Ambush on the rise")
+	var e = get_tree().get_nodes_in_group("enemy")[0]
+	ok(e.side_mode and await until(func(): return e.is_on_floor(), 3.0), "Side-scroller foes walk the ground")
+	for f in get_tree().get_nodes_in_group("enemy"):
+		f.queue_free()
+	# Brazier gate.
+	p.global_position = tr.at(Vector3(126, 1.2, 0))
+	await frames(5)
+	var order: Array = tr.braziers.duplicate()
+	order.sort_custom(func(x, y): return float(x.get_meta("height")) < float(y.get_meta("height")))
+	for b in order:
+		tr._kindle(b)
+	ok(not tr.gate.visible, "Braziers open the thorn gate")
+	# Cut the bramble.
+	var br = get_tree().get_nodes_in_group("breakable")[0]
+	br.take_hit(100.0, 0.0, p)
+	ok(not br.is_alive(), "Bramble can be cut down")
+	# Boss.
+	for f in get_tree().get_nodes_in_group("enemy"):
+		f.queue_free()
+	p.global_position = tr.at(Vector3(308, 3.2, 0))
+	ok(await until(func(): return tr.boss_active and is_instance_valid(tr.stag), 3.0), "Stag appears at the end of the trail")
+	ok(tr.arena_wall.visible, "Thorns close the arena behind you")
+	tr.stag.take_hit(9999.0, 0.0, p)
+	tr.stag.finish("spare", p)
+	ok(await until(func(): return main.dialogue.active, 3.0), "Stag's fate scene plays")
+	await talk(1)
+	ok(await until(func(): return tr.exit_arch.visible, 3.0), "Ember arch opens")
+	tr.travel_home()
+	ok(await until(func(): return main.act1.region == "village" and not main.busy, 6.0), "Home from the trail")
+	ok(not p.side_mode and p.motion_mode == CharacterBody3D.MOTION_MODE_FLOATING, "Back to top-down movement")
 
 
 func _finish() -> void:

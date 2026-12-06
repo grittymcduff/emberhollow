@@ -32,6 +32,10 @@ var stagger_time := STAGGER_TIME
 var charge_cd := 3.0
 var _summoned := false
 var _charge_hit := false
+## Side-scrolling areas: walk the lane under gravity, chase along X only.
+var side_mode := false
+var lane_z := 0.0
+var _vy := 0.0
 var max_hp := 40.0
 var hp := 40.0
 var max_poise := 30.0
@@ -54,7 +58,7 @@ var _steer_side := 1.0
 
 func _ready() -> void:
 	add_to_group("enemy")
-	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED if side_mode else CharacterBody3D.MOTION_MODE_FLOATING
 	_shape = CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.45
@@ -167,10 +171,19 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector3.ZERO
 			if t >= 0.75:
 				queue_free()
-	velocity.y = 0.0
 	var wanted := velocity.length()
-	move_and_slide()
-	position.y = 0.0
+	if side_mode:
+		velocity.z = 0.0
+		_vy = -0.5 if is_on_floor() else _vy - 26.0 * delta
+		velocity.y = _vy
+		move_and_slide()
+		position.z = lane_z
+		if global_position.y < -20.0:
+			_die("killed")
+	else:
+		velocity.y = 0.0
+		move_and_slide()
+		position.y = 0.0
 	if state == "chase" and wanted > 0.5 and get_real_velocity().length() < wanted * 0.4:
 		_stuck_time += delta
 	else:
@@ -186,6 +199,13 @@ func _chase() -> void:
 		velocity = Vector3.ZERO
 		return
 	var to := target.global_position - global_position
+	if side_mode:
+		to.z = 0.0
+		if absf(to.y) > 2.2 or absf(to.x) > 16.0:
+			# Can't reach the Keeper up there (or too far): wait and watch.
+			velocity = Vector3.ZERO
+			_model.play("idle")
+			return
 	to.y = 0.0
 	var dist := to.length()
 	_face_target()
@@ -211,7 +231,9 @@ func _strike() -> void:
 		var to := target.global_position - global_position
 		to.y = 0.0
 		var fwd := Vector3(-sin(_visual.rotation.y), 0, -cos(_visual.rotation.y))
-		if to.length() <= strike_range and rad_to_deg(fwd.angle_to(to.normalized())) <= STRIKE_ARC * 0.5:
+		var level := not side_mode or absf(target.global_position.y - global_position.y) < 1.6
+		to.y = 0.0
+		if level and to.length() <= strike_range and rad_to_deg(fwd.angle_to(to.normalized())) <= STRIKE_ARC * 0.5:
 			last_result = target.receive_hit(self, damage)
 		else:
 			last_result = "missed"

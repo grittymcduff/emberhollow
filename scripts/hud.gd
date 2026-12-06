@@ -5,6 +5,7 @@ extends CanvasLayer
 signal new_game_pressed
 signal continue_pressed
 signal style_pressed
+signal trail_pressed
 
 const UI := preload("res://scripts/ui_style.gd")
 
@@ -222,6 +223,11 @@ func _build_title() -> void:
 	_style_btn.custom_minimum_size = Vector2(0, 40)
 	_style_btn.pressed.connect(func(): style_pressed.emit())
 	v.add_child(_style_btn)
+	var trail_btn := Button.new()
+	trail_btn.text = "Try the side-scroller test level"
+	trail_btn.custom_minimum_size = Vector2(0, 40)
+	trail_btn.pressed.connect(func(): trail_pressed.emit())
+	v.add_child(trail_btn)
 	_controls_label = UI.label(
 		"WASD / left stick: move     E: talk, spare     Q: consume\n" +
 		"J or left click: light attack     K or right click: heavy\n" +
