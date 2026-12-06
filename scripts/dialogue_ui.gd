@@ -29,6 +29,9 @@ var _portrait_frame: PanelContainer
 const PORTRAITS := {
 	"Elder Rowan": "portrait_rowan",
 	"Old Tilde": "portrait_tilde",
+	"Wren": "portrait_wren",
+	"Pip": "portrait_pip",
+	"Bram": "portrait_bram",
 	"Keeper": "portrait_keeper",
 }
 
