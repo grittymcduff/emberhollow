@@ -20,6 +20,15 @@ const DEFAULT_CLIPS := {
 }
 
 static var _library: AnimationLibrary
+## HD-2D "sprite look": outline, flat shading and stepped animation. Set by
+## main.set_style(); models created later (shades) pick it up in _ready().
+static var sprite_mode := false
+const STEP_FPS := 12.0
+const OUTLINE_GROW := 0.022  # about one world pixel at the HD-2D camera distance
+static var _outline_mat: StandardMaterial3D
+var _sprite_on := false
+var _sprite_slots: Array = []  # [MeshInstance3D, surface, original override, sprite material]
+var _step_acc := 0.0
 
 var skeleton: Skeleton3D
 var anim: AnimationPlayer
@@ -146,6 +155,58 @@ func _tint_mesh(m: MeshInstance3D, color: Color) -> void:
 			var copy: StandardMaterial3D = mat.duplicate()
 			copy.albedo_color = color
 			m.set_surface_override_material(s, copy)
+
+
+func _ready() -> void:
+	add_to_group("character_model")
+	if sprite_mode:
+		set_sprite_look(true)
+
+
+func _process(delta: float) -> void:
+	if not _sprite_on or anim == null:
+		return
+	_step_acc += delta
+	if _step_acc >= 1.0 / STEP_FPS:
+		anim.advance(_step_acc)
+		_step_acc = 0.0
+
+
+static func _outline() -> StandardMaterial3D:
+	if _outline_mat == null:
+		_outline_mat = StandardMaterial3D.new()
+		_outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_outline_mat.cull_mode = BaseMaterial3D.CULL_FRONT
+		_outline_mat.grow = true
+		_outline_mat.grow_amount = OUTLINE_GROW
+		_outline_mat.albedo_color = Color(0.09, 0.05, 0.06)
+	return _outline_mat
+
+
+## Sprite look: toon-shaded copies of each material with a dark inverted-hull
+## outline pass, and the AnimationPlayer advanced in 12 fps steps.
+func set_sprite_look(on: bool) -> void:
+	if anim == null or on == _sprite_on:
+		return
+	_sprite_on = on
+	if _sprite_slots.is_empty():
+		for m in _meshes:
+			if m.material_override != null or m.mesh == null:
+				continue  # shader-driven meshes (shades, head-only bodies) keep their look
+			for i in m.mesh.get_surface_count():
+				var src := m.get_active_material(i) as BaseMaterial3D
+				if src == null:
+					continue
+				var t: BaseMaterial3D = src.duplicate()
+				t.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+				t.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+				t.next_pass = _outline()
+				_sprite_slots.append([m, i, m.get_surface_override_material(i), t])
+	for slot in _sprite_slots:
+		(slot[0] as MeshInstance3D).set_surface_override_material(slot[1], slot[3] if on else slot[2])
+	anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL if on \
+		else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	_step_acc = 0.0
 
 
 func meshes() -> Array[MeshInstance3D]:

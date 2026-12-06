@@ -243,9 +243,12 @@ static func _houses(main: Node3D) -> void:
 		[Vector3(-14.5, 0, -6.0), "+X", 2, 1, "brick", false],
 		[Vector3(15.0, 0, -7.0), "-X", 2, 2, "plaster", false],
 	]
+	house_rects.clear()
 	for s in specs:
 		var rot := _facing(s[1])
 		VB.house(main, s[0], rot, 2, s[2], s[3], s[4])
+		var half := Vector2(float(s[2]), 2.0) if s[1] in ["+X", "-X"] else Vector2(2.0, float(s[2]))
+		house_rects.append(Rect2(Vector2(s[0].x, s[0].z) - half - Vector2(0.4, 0.4), half * 2.0 + Vector2(0.8, 0.8)))
 		if s[5]:
 			_wall_lantern(main, s[0], rot, float(s[2]))
 
@@ -356,6 +359,7 @@ const FLOWER_COLORS := [Color(0.95, 0.72, 0.2), Color(0.92, 0.42, 0.16), Color(0
 const BUNTING_COLORS := [Color(0.78, 0.14, 0.16), Color(0.93, 0.7, 0.2), Color(0.45, 0.22, 0.52),
 	Color(0.2, 0.5, 0.42), Color(0.95, 0.88, 0.72)]
 
+static var house_rects: Array[Rect2] = []
 static var _flowers: Array = []   # [Transform3D, Color]
 static var _leaves: Array = []
 static var _tufts: Array = []
@@ -393,8 +397,9 @@ static func _dressing(main: Node3D) -> void:
 	table.add_child(cloth)
 	for k in 3:
 		VB.prop(main, "FarmCrate_Apple" if k != 1 else "FarmCrate_Carrot", Vector3(2.2 + k * 0.7, 0.86, -7.35), 0.1 + k * 0.2, 0.6)
-	# Grass tufts along house bases, fences and the plaza edges.
-	for i in 420:
+	_nature(main, rng)
+	# (Hand-made grass tufts replaced by the nature kit's grass.)
+	for i in 0:
 		var side := -1.0 if rng.randf() < 0.5 else 1.0
 		var p: Vector3
 		match i % 3:
@@ -403,6 +408,134 @@ static func _dressing(main: Node3D) -> void:
 			_: p = Vector3(rng.randf_range(-21.5, 21.5), 0, rng.randf_range(-15.5, -12.0))
 		_tufts.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 1.3)), p))
 	_flush_dressing(main)
+
+
+# --- Greenery (Quaternius Stylized Nature MegaKit, CC0) ------------------------------
+
+const LEAF_TINTS := [Color(1, 1, 1), Color(1, 1, 1), Color(2.1, 1.25, 0.35), Color(2.3, 0.8, 0.3), Color(1.6, 1.5, 0.45)]
+static var _mesh_cache := {}
+
+
+## The single mesh inside a nature-kit glTF, with its node transform baked in.
+static func _nature_mesh(name: String, tint := Color(1, 1, 1)) -> Mesh:
+	var key := name + str(tint)
+	if _mesh_cache.has(key):
+		return _mesh_cache[key]
+	var sc: Node3D = load("res://assets/nature/%s.gltf" % name).instantiate()
+	var mi: MeshInstance3D = sc.find_children("*", "MeshInstance3D", true, false)[0]
+	var mesh: Mesh = mi.mesh
+	if tint != Color(1, 1, 1):
+		mesh = mesh.duplicate()
+		for i in mesh.get_surface_count():
+			var m := mesh.surface_get_material(i) as BaseMaterial3D
+			if m and m.resource_name.begins_with("Leaves"):
+				var t: BaseMaterial3D = m.duplicate()
+				t.albedo_color = tint
+				mesh.surface_set_material(i, t)
+	sc.free()
+	_mesh_cache[key] = mesh
+	return mesh
+
+
+## Somewhere greenery may grow: not on the road, the plaza, in houses or doorways.
+static func _open_ground(p: Vector3) -> bool:
+	if absf(p.x) < 2.8 and p.z > -16.0 and p.z < 23.0:
+		return false  # the road
+	if Vector2(p.x, p.z).length() < 5.0:
+		return false  # the hearth plaza
+	if absf(p.x) > 22.0 or p.z > 22.0 or p.z < -30.0:
+		return false
+	for r in house_rects:
+		if r.has_point(Vector2(p.x, p.z)):
+			return false
+	for door in [Vector2(-7.4, -0.5), Vector2(-6.2, 9.0), Vector2(-6.2, 16.0), Vector2(6.2, 10.0), Vector2(6.2, 17.0),
+			Vector2(7.5, 0.5), Vector2(-6.5, -8.5), Vector2(8.5, -9.0), Vector2(-4.6, 8.6), Vector2(3.6, 21.2)]:
+		if Vector2(p.x, p.z).distance_to(door) < 1.8:
+			return false
+	return true
+
+
+static func _scatter(main: Node3D, rng: RandomNumberGenerator, names: Array, count: int, area: Rect2, smin: float, smax: float, near_wall := false) -> void:
+	var per := {}
+	for n in names:
+		per[n] = []
+	var tries := 0
+	while tries < count * 8 and _count_items(per) < count:
+		tries += 1
+		var p := Vector3(rng.randf_range(area.position.x, area.end.x), 0, rng.randf_range(area.position.y, area.end.y))
+		if not _open_ground(p):
+			continue
+		if near_wall and not _near_house(p, 1.6):
+			continue
+		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(smin, smax)), p)
+		per[names[rng.randi() % names.size()]].append([t, Color.WHITE])
+	for n in per:
+		_multimesh(main, _nature_mesh(n), per[n], false)
+
+
+static func _count_items(per: Dictionary) -> int:
+	var c := 0
+	for k in per:
+		c += per[k].size()
+	return c
+
+
+static func _near_house(p: Vector3, dist: float) -> bool:
+	for r in house_rects:
+		if r.grow(dist).has_point(Vector2(p.x, p.z)):
+			return true
+	return false
+
+
+## A nature-kit tree: its own mesh (so it can dissolve when it's in the way) and a trunk collider.
+static func _kit_tree(main: Node3D, rng: RandomNumberGenerator, name: String, pos: Vector3, s: float) -> void:
+	var root := StaticBody3D.new()
+	main.add_child(root)
+	root.position = pos
+	var mi := MeshInstance3D.new()
+	mi.mesh = _nature_mesh(name, LEAF_TINTS[rng.randi() % LEAF_TINTS.size()])
+	mi.rotation.y = rng.randf() * TAU
+	mi.scale = Vector3.ONE * s
+	root.add_child(mi)
+	var cs := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.35 * s
+	shape.height = 3.0
+	cs.shape = shape
+	cs.position.y = 1.5
+	root.add_child(cs)
+	if pos.z > 20.0:
+		root.add_to_group("cutaway")
+
+
+static func _nature(main: Node3D, rng: RandomNumberGenerator) -> void:
+	var village := Rect2(-21.5, -15.5, 43.0, 37.0)
+	# Trees and pines around the edges and in the yards behind the houses.
+	for p in [Vector3(-14.0, 0, 15.5), Vector3(14.2, 0, 18.0), Vector3(-19.5, 0, 2.0), Vector3(19.5, 0, -1.0),
+			Vector3(-19.0, 0, 16.0), Vector3(19.0, 0, 11.5), Vector3(-8.5, 0, -14.8), Vector3(9.5, 0, -14.6),
+			Vector3(-18.5, 0, -12.0), Vector3(18.0, 0, -12.5), Vector3(-13.5, 0, -1.5), Vector3(13.5, 0, 1.5)]:
+		var kind: String = ["CommonTree_1", "CommonTree_2", "CommonTree_5", "Pine_1", "Pine_3"][rng.randi() % 5]
+		_kit_tree(main, rng, kind, p, rng.randf_range(0.6, 0.8))
+	for i in 18:
+		var p := Vector3(rng.randf_range(-24, 24), 0, rng.randf_range(-19.0, -29.0))
+		if absf(p.x) < 3.5:
+			continue
+		_kit_tree(main, rng, ["Pine_1", "Pine_2", "Pine_3", "CommonTree_3", "CommonTree_4"][rng.randi() % 5], p, rng.randf_range(0.65, 0.95))
+	# Bushes hugging the houses, some in flower.
+	_scatter(main, rng, ["Bush_Common", "Bush_Common_Flowers"], 34, village, 0.35, 0.55, true)
+	# Grass everywhere it can grow, thickest against walls and fences.
+	_scatter(main, rng, ["Grass_Common_Short", "Grass_Wispy_Short"], 1500, village, 0.35, 0.62)
+	for side in [-1.0, 1.0]:  # the verges either side of the road
+		_scatter(main, rng, ["Grass_Common_Short", "Grass_Wispy_Short", "Clover_1"], 140, Rect2(3.0 if side > 0 else -6.2, -12.0, 3.2, 34.0), 0.35, 0.6)
+		_scatter(main, rng, ["Flower_3_Group", "Flower_4_Group"], 22, Rect2(3.0 if side > 0 else -6.2, -12.0, 3.2, 34.0), 0.25, 0.36)
+	_scatter(main, rng, ["Grass_Common_Tall", "Grass_Wispy_Tall"], 240, village, 0.3, 0.45, true)
+	# Wildflowers, ferns, clover and leafy plants.
+	_scatter(main, rng, ["Flower_3_Group", "Flower_4_Group"], 70, village, 0.25, 0.38)
+	_scatter(main, rng, ["Fern_1", "Plant_7", "Plant_7_Big", "Clover_1", "Clover_2", "Plant_1"], 110, village, 0.35, 0.6)
+	# The woods' edge: mushrooms, rocks and taller ferns.
+	_scatter(main, rng, ["Mushroom_Common", "Mushroom_Laetiporus"], 24, Rect2(-21.0, -16.0, 42.0, 5.0), 0.4, 0.7)
+	_scatter(main, rng, ["Rock_Medium_1", "Rock_Medium_2", "Rock_Medium_3"], 10, Rect2(-21.0, -16.0, 42.0, 38.0), 0.25, 0.45)
+	_scatter(main, rng, ["Pebble_Round_1", "Pebble_Round_2", "Pebble_Round_3"], 60, village, 0.6, 1.0)
 
 
 static func _bunting(main: Node3D, rng: RandomNumberGenerator, a: Vector3, b: Vector3) -> void:

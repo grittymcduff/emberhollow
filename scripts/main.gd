@@ -192,6 +192,9 @@ func set_style(s: String, announce := true) -> void:
 	pix_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if pixel else SubViewport.UPDATE_DISABLED
 	post.visible = s == "painterly" and not touch.is_mobile()
 	_apply_fade(pixel)
+	preload("res://scripts/character_model.gd").sprite_mode = pixel
+	for cm in get_tree().get_nodes_in_group("character_model"):
+		cm.set_sprite_look(pixel)
 	get_viewport().scaling_3d_scale = 0.8 if touch.is_mobile() and not pixel else 1.0
 	if not hud.is_title_visible():
 		camera.fov = HD2D_FOV if pixel else 55.0
