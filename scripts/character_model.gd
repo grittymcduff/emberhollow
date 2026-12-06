@@ -7,13 +7,16 @@ extends Node3D
 ## Use:  var m = CharacterModel.new(); m.setup({...}); add_child(m); m.play("idle")
 
 const ANIM_LIB_PATH := "res://assets/anim/UAL2_Standard.glb"
+## Walk/jog/sprint/idle etc. from Universal Animation Library 1, converted from
+## its Unreal FBX (same 65-bone rig) — see tools note in assets/CREDITS.md.
+const LOCOMOTION_LIB_PATH := "res://assets/anim/UAL1_Locomotion.res"
 const ARM_WORDS := ["clavicle", "upperarm", "lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb"]
 
 ## Role clips -> library clips, with a playback speed. Characters override any of these.
 const DEFAULT_CLIPS := {
 	"idle": ["Idle_Shield", 1.0],
-	"walk": ["Walk", 1.25],
-	"run": ["Walk", 1.75],
+	"walk": ["UAL_Walk", 1.0],
+	"run": ["UAL_Jog", 1.0],
 }
 
 static var _library: AnimationLibrary
@@ -31,6 +34,9 @@ static func shared_library() -> AnimationLibrary:
 		var ap: AnimationPlayer = src.find_child("AnimationPlayer", true, false)
 		_library = ap.get_animation_library("").duplicate(true)
 		_library.add_animation("Walk", _make_walk(_library))
+		var loco: AnimationLibrary = load(LOCOMOTION_LIB_PATH)
+		for n in loco.get_animation_list():
+			_library.add_animation(n, loco.get_animation(n))
 		src.free()
 	return _library
 

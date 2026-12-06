@@ -9,7 +9,7 @@ const G := preload("res://scripts/greybox.gd")
 const Looks := preload("res://scripts/world/looks.gd")
 const LIGHT_ROLES := ["light1", "light2", "light3"]
 
-const SPEED := 6.0
+const SPEED := 4.8  # an easy jog; dodge covers bursts
 const DODGE_SPEED := 14.0
 const ACCEL := 38.0  # m/s² — full speed in ~0.15 s, so starts and stops ease rather than snap
 const DECEL := 48.0
@@ -120,11 +120,12 @@ func _locomotion(delta: float) -> void:
 		return
 	# Gentle stick/joystick tilt walks; full tilt runs. Stride rate follows
 	# the actual ground speed so the feet don't skate or scramble.
-	var role := "walk" if spd < 3.2 else "run"
+	var role := "walk" if spd < 2.7 else "run"
 	model.play(role)
 	var base: float = model.clips[role][1]
-	var ref := 2.4 if role == "walk" else SPEED
-	model.anim.speed_scale = base * clampf(spd / ref, 0.75, 1.1)
+	# Approximate ground speed of each clip at 1x: walk ~2.1 m/s, jog ~3.4 m/s.
+	var ref := 2.1 if role == "walk" else 3.4
+	model.anim.speed_scale = base * clampf(spd / ref, 0.7, 1.45)
 	_step_timer -= delta
 	if _step_timer <= 0.0:
 		_step_timer = clampf(0.34 * SPEED / spd, 0.3, 0.6)
