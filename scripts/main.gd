@@ -191,6 +191,7 @@ func set_style(s: String, announce := true) -> void:
 	pix_layer.visible = pixel
 	pix_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if pixel else SubViewport.UPDATE_DISABLED
 	post.visible = s == "painterly" and not touch.is_mobile()
+	_apply_fade(pixel)
 	get_viewport().scaling_3d_scale = 0.8 if touch.is_mobile() and not pixel else 1.0
 	if not hud.is_title_visible():
 		camera.fov = HD2D_FOV if pixel else 55.0
@@ -217,6 +218,149 @@ func _update_cutaway() -> void:
 	_cutaway_hidden = hide
 	for n in get_tree().get_nodes_in_group("cutaway"):
 		n.visible = not hide
+
+
+## HD-2D see-through: scenery close to the high camera (so between it and the
+## Keeper) dissolves into a pixel dither instead of blocking the view.
+## Built once, from duplicated materials; swapped in only for HD-2D.
+const FADE_NEAR := 11.5  # fully dissolved closer than this to the camera (m)
+const FADE_FAR := 14.5   # fully solid beyond this
+var _fade_slots: Array = []   # [GeometryInstance3D, surface (-1 = override), original, faded, occluder-faded]
+var _fade_built := false
+var _fade_owner_slots := {}   # top-level world node -> slot indices
+var _occluders := {}          # top-level node -> seconds left to stay dissolved
+var _occl_mats: Array[BaseMaterial3D] = []
+
+
+## Top-level child of main that contains `n` (a house, a prop, a tree).
+func _owner_of(n: Node) -> Node:
+	while n != null and n.get_parent() != self:
+		n = n.get_parent()
+	return n
+
+
+func _build_fade() -> void:
+	_fade_built = true
+	var skip: Array = [player, rowan, tilde, fox]
+	var cache := {}
+	var ocache := {}
+	for n in find_children("*", "GeometryInstance3D", true, false):
+		var gi := n as GeometryInstance3D
+		if gi is Label3D or gi is CPUParticles3D or gi is GPUParticles3D:
+			continue
+		var excluded := false
+		for root in skip:
+			if root != null and (root == gi or root.is_ancestor_of(gi)):
+				excluded = true
+				break
+		if excluded or not gi.visible:
+			continue
+		var aabb := gi.get_aabb()
+		var size: Vector3 = (gi.global_transform.basis * aabb.size).abs()
+		if gi is MultiMeshInstance3D:
+			size = aabb.size
+		if size.y < 0.3 and maxf(size.x, size.z) > 1.2:
+			continue  # ground, road tiles, leaf litter: never fade the floor
+		if gi.material_override != null or gi is MultiMeshInstance3D:
+			var src: Material = gi.material_override
+			if src == null and gi is MultiMeshInstance3D:
+				var mm: MultiMesh = (gi as MultiMeshInstance3D).multimesh
+				if mm and mm.mesh and mm.mesh.get_surface_count() == 1:
+					src = mm.mesh.surface_get_material(0)
+			var f := _faded(src, cache)
+			if f:
+				_add_slot([gi, -1, gi.material_override, f, _faded(src, ocache, true)])
+			continue
+		if gi is MeshInstance3D and (gi as MeshInstance3D).mesh:
+			var mi := gi as MeshInstance3D
+			for i in mi.mesh.get_surface_count():
+				var src := mi.get_active_material(i)
+				var f := _faded(src, cache)
+				if f:
+					_add_slot([mi, i, mi.get_surface_override_material(i), f, _faded(src, ocache, true)])
+
+
+func _add_slot(slot: Array) -> void:
+	var owner_node := _owner_of(slot[0])
+	if not _fade_owner_slots.has(owner_node):
+		_fade_owner_slots[owner_node] = []
+	_fade_owner_slots[owner_node].append(_fade_slots.size())
+	_fade_slots.append(slot)
+
+
+## `occluder` materials dissolve everything nearer the camera than the Keeper;
+## their distances are updated every frame.
+func _faded(src: Material, cache: Dictionary, occluder := false) -> Material:
+	if not src is BaseMaterial3D:
+		return null
+	if cache.has(src):
+		return cache[src]
+	var f: BaseMaterial3D = src.duplicate()
+	f.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+	f.distance_fade_min_distance = FADE_NEAR
+	f.distance_fade_max_distance = FADE_FAR
+	cache[src] = f
+	if occluder:
+		_occl_mats.append(f)
+	return f
+
+
+func _set_slot(i: int, which: int) -> void:
+	var slot: Array = _fade_slots[i]
+	var gi: GeometryInstance3D = slot[0]
+	if not is_instance_valid(gi):
+		return
+	var m: Material = slot[which]
+	if slot[1] < 0:
+		gi.material_override = m
+	else:
+		(gi as MeshInstance3D).set_surface_override_material(slot[1], m)
+
+
+## Rays from the camera to the Keeper: whatever they hit dissolves while it's in the way.
+func _update_occluders(delta: float) -> void:
+	if style != "hd2d" or not _fade_built or hud.is_title_visible():
+		return
+	var d := pix_cam.global_position.distance_to(player.global_position + Vector3(0, 1.0, 0))
+	for m in _occl_mats:
+		m.distance_fade_min_distance = d - 1.3
+		m.distance_fade_max_distance = d - 0.5
+	var space := get_world_3d().direct_space_state
+	var from := pix_cam.global_position
+	var right := pix_cam.global_transform.basis.x
+	var hit_now := {}
+	for off in [Vector3(0, 0.3, 0), Vector3(0, 1.1, 0), Vector3(0, 1.8, 0), right * 0.6 + Vector3(0, 1.0, 0), right * -0.6 + Vector3(0, 1.0, 0)]:
+		var q := PhysicsRayQueryParameters3D.create(from, player.global_position + off)
+		q.exclude = [player.get_rid()]
+		for _k in 4:  # see through several layers (a house and the crate behind it)
+			var r := space.intersect_ray(q)
+			if r.is_empty():
+				break
+			var o := _owner_of(r.collider)
+			if o and _fade_owner_slots.has(o):
+				hit_now[o] = true
+			q.exclude = q.exclude + [r.rid]
+	for o in hit_now:
+		if not _occluders.has(o):
+			for i in _fade_owner_slots[o]:
+				_set_slot(i, 4)
+		_occluders[o] = 0.35
+	for o in _occluders.keys():
+		if hit_now.has(o):
+			continue
+		_occluders[o] -= delta
+		if _occluders[o] <= 0.0:
+			_occluders.erase(o)
+			for i in _fade_owner_slots[o]:
+				_set_slot(i, 3)
+
+
+func _apply_fade(on: bool) -> void:
+	if on and not _fade_built:
+		_build_fade()
+	_occluders.clear()
+	for i in _fade_slots.size():
+		_set_slot(i, 3 if on else 2)
 
 
 func cycle_style() -> void:
@@ -488,6 +632,7 @@ func _process(delta: float) -> void:
 		pix_cam.global_transform = camera.get_global_transform_interpolated()
 		pix_cam.fov = camera.fov
 	_update_cutaway()
+	_update_occluders(delta)
 	# A slow, gentle flicker: fast flicker made shadows and the painterly filter shimmer.
 	hearth_light.light_energy = hearth_base * (0.95 + 0.035 * sin(_time * 2.3) + 0.015 * sin(_time * 5.1))
 	hearth_flame.scale = Vector3.ONE * (0.9 + 0.1 * hearth_base + 0.02 * sin(_time * 3.0))
